@@ -173,6 +173,29 @@ private static final int RC_SIGN_IN = 9001;
   void makeCircle(ImageView view){
     GradientDrawable oval=new GradientDrawable();oval.setShape(GradientDrawable.OVAL);oval.setColor(Color.TRANSPARENT);view.setBackground(oval);view.setClipToOutline(true);view.setScaleType(ImageView.ScaleType.CENTER_CROP);
   }
+  /** A shared UI-only badge. Keep the full custom or built-in artwork visible. */
+  ImageView brandLogoBadge(int sizeDp){
+    ImageView logo=new ImageView(this);
+    setStoreLogo(logo);
+    logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    GradientDrawable oval=new GradientDrawable();
+    oval.setShape(GradientDrawable.OVAL);
+    oval.setColor(Color.WHITE);
+    oval.setStroke(dp(1),themeColor(gold));
+    logo.setBackground(oval);
+    logo.setClipToOutline(true);
+    // The safe inner square keeps even the corners of the artwork inside the oval.
+    int inset=(int)Math.ceil(dp(sizeDp)*0.15);
+    logo.setPadding(inset,inset,inset,inset);
+    logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    return logo;
+  }
+  void surfacePressFeedback(View view,int radius){
+    view.setFocusable(true);
+    view.setForeground(new android.graphics.drawable.RippleDrawable(
+      android.content.res.ColorStateList.valueOf(themeLight?0x18000000:0x22ffffff),
+      null,shape(Color.WHITE,radius)));
+  }
   TextView text(String s,int size,int color,boolean bold){
     TextView t=new TextView(this);
     t.setText(ui(s));t.setTextSize(size);
@@ -290,9 +313,11 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     }
     setContentView(screen);
     ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-    body=col();body.setPadding(dp(18),dp(20),dp(18),dp(28));scroll.addView(body);
+    body=col();body.setPadding(dp(15),dp(14),dp(15),dp(22));scroll.addView(body);
+    // Every screen, including Login, Menu and both roles' subpages, shares this masthead.
+    drawBrandHeader();
     if(branchAccounts!=null&&branchAccounts.blocked()){
-      heading("SATAY CORNER","Log In · Email / Password atau Google");
+      heading("LOG IN","Log In · Email / Password atau Google");
       action(english()?"🌐 Language: English":"🌐 Bahasa: Bahasa Melayu (Malaysia)",
         ()->chooseLanguage());
       FirebaseUser signed=firebaseAuth.getCurrentUser();
@@ -342,19 +367,12 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     if(branchAccounts!=null&&branchAccounts.staff()
       &&activePage!=0&&activePage!=11&&activePage!=5&&activePage!=12&&activePage!=14&&activePage!=20)activePage=0;
     if(activePage!=0){drawPage();addNavigation(screen);return;}
-    LinearLayout header=row();ImageView logo=new ImageView(this);setStoreLogo(logo);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);add(header,logo,49,49);
-    LinearLayout heading=col();heading.setPadding(dp(10),0,0,0);add(heading,text("SATAY CORNER",21,ink,true),-1,-2);LinearLayout sub=row();sub.addView(text("SATAY CORNER  ·  SISTEM JUALAN",10,muted,true),new LinearLayout.LayoutParams(0,-2,1));TextView liveClock=text("",10,gold,true);liveClock.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);add(sub,liveClock,-2,-2);add(heading,sub,-1,-2);startHeaderClock(liveClock);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-    add(body,header,-1,-2);gap(body,9);
     add(body,text("🏪  "+(branchAccounts.staff()?"BRANCH PEKERJA: ":"BRANCH AKTIF: ")+
       branchAccounts.branchName().toUpperCase(new Locale("ms","MY")),
       13,gold,true),-1,-2);
     showSignedInEmail();
-    gap(body,16);
-    // v3.46.7: MENU page shows products only. The sales total card stays on SALE / DUIT
-    // pages and reports; no sales record is changed by hiding it here.
-    // Opening/Closing belongs to Sale (worker) or branch/session management
-    // (Owner), never to the product Menu.
-    gap(body,15);
+    // Menu is for product selection only. Opening/Closing and sales totals keep their own screens.
+    gap(body,5);
     LinearLayout title=row();title.addView(text("Pilih menu",20,ink,true),new LinearLayout.LayoutParams(0,-2,1));TextView historyButton=chip("HISTORY",0xff203f61,gold);add(title,historyButton,-2,-2);historyButton.setOnClickListener(v->{
       if(branchAccounts.staff())saleHistory(businessDay());
       else saleHistoryChooseDate();
@@ -374,14 +392,14 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     // Keep an off-screen basket container so the existing cart refresh logic remains unchanged.
     basket=col();
     gap(body,8);
-    LinearLayout footer=row();footer.setPadding(dp(17),dp(9),dp(17),dp(10));footer.setBackgroundColor(surface);
+    LinearLayout footer=row();footer.setPadding(dp(14),dp(7),dp(14),dp(8));footer.setBackgroundColor(surface);
     LinearLayout amount=col();add(amount,text("JUMLAH",11,muted,true),-1,-2);total=text("RM 0.00",22,blue,true);add(amount,total,-1,-2);footer.addView(amount,new LinearLayout.LayoutParams(0,-2,1));
     payButton=new Button(this);payButton.setAllCaps(false);payButton.setText(ui("Confirm Order  →"));payButton.setTextColor(WarisanTheme.readableText(onPrimary,blue,ink));payButton.setTextSize(16);payButton.setBackground(shape(blue,12));payButton.setOnClickListener(v->confirmOrder());add(footer,payButton,140,51);add(screen,footer,-1,-2);refresh();addNavigation(screen);
   }
 
   void startHeaderClock(TextView view){final android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper());final Runnable[] tick=new Runnable[1];tick[0]=()->{if(!view.isAttachedToWindow())return;view.setText(new SimpleDateFormat("dd/MM/yyyy  HH:mm:ss",Locale.US).format(new Date()));h.postDelayed(tick[0],1000);};view.post(tick[0]);}
   void product(LinearLayout pair,int id){
-    LinearLayout card=row();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(11),dp(11),dp(11),dp(11));card.setBackground(cardShape(16));
+    LinearLayout card=row();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(10),dp(9),dp(10),dp(9));card.setBackground(cardShape(13));
     // Menu sengaja guna ikon ringan sahaja. Logo kedai kekal pada header/resit.
     TextView icon=chip(icons[id],0xff203f61,gold);icon.setTextSize(20);icon.setGravity(Gravity.CENTER);add(card,icon,46,46);
     LinearLayout info=col();info.setPadding(dp(11),0,dp(8),0);TextView name=text(names[id],15,ink,true);name.setMaxLines(2);add(info,name,-1,-2);gap(info,3);add(info,text(money(prices[id]),14,gold,true),-1,-2);
@@ -406,12 +424,59 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     if(count()==0){TextView empty=text("Belum ada pesanan. Pilih menu di atas.",13,muted,false);empty.setPadding(0,dp(13),0,dp(13));add(basket,empty,-1,-2);return;}
     for(int i=0;i<qty.length;i++)if(qty[i]>0){final int id=i;LinearLayout r=row();r.addView(text(names[i]+" × "+qty[i],14,ink,true),new LinearLayout.LayoutParams(0,dp(39),1));add(r,text(money(qty[i]*prices[i]),13,blue,true),-2,-2);TextView minus=chip("−",0xffc83f46,Color.WHITE);LinearLayout.LayoutParams m=params(32,30);m.leftMargin=dp(8);r.addView(minus,m);minus.setOnClickListener(v->{qty[id]--;draw();});add(basket,r,-1,-2);}
   }
-  void addNavigation(LinearLayout screen){LinearLayout nav=row();nav.setBackgroundColor(cream);nav.setPadding(dp(7),dp(9),dp(7),dp(11));boolean worker=branchAccounts.staff();String[] labels=worker?new String[]{"MENU","ORDER","SALE","SETTING"}:new String[]{"MENU","ORDER","STOCK","SALE","BRANCH","SETTING"};int[] pages=worker?new int[]{0,11,12,5}:new int[]{0,11,1,3,15,4};
-    for(int i=0;i<labels.length;i++){final int page=pages[i];boolean selected=(activePage==page)||(worker&&page==5&&activePage==14)||(page==1&&activePage==13)||(page==3&&(activePage==2||activePage==16||activePage==17||activePage==18||activePage==19||activePage==21||activePage==22))||(page==4&&activePage>=4&&activePage<=10);int background=selected?blue:cream,foreground=selected?onPrimary:muted;TextView tab=text(labels[i],worker?12:10,foreground,true);tab.setTextColor(WarisanTheme.readableText(foreground,background,ink));tab.setGravity(Gravity.CENTER);tab.setMaxLines(1);tab.setEllipsize(android.text.TextUtils.TruncateAt.END);GradientDrawable tabShape=shape(background,12);if(!selected)tabShape.setStroke(dp(1),surfaceAlt);tab.setBackground(tabShape);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),1);p.setMargins(dp(2),0,dp(2),0);nav.addView(tab,p);tab.setOnClickListener(v->{activePage=page;draw();});}add(screen,nav,-1,-2);}
+  void addNavigation(LinearLayout screen){
+    LinearLayout nav=row();nav.setBackgroundColor(cream);nav.setPadding(dp(7),dp(5),dp(7),dp(7));
+    boolean worker=branchAccounts.staff();
+    String[] labels=worker?new String[]{"MENU","ORDER","SALE","SETTING"}:new String[]{"MENU","ORDER","STOCK","SALE","BRANCH","SETTING"};
+    int[] pages=worker?new int[]{0,11,12,5}:new int[]{0,11,1,3,15,4};
+    for(int i=0;i<labels.length;i++){
+      final int page=pages[i];
+      boolean selected=(activePage==page)||(worker&&page==5&&activePage==14)||(page==1&&activePage==13)||(page==3&&(activePage==2||activePage==16||activePage==17||activePage==18||activePage==19||activePage==21||activePage==22))||(page==4&&activePage>=4&&activePage<=10);
+      int background=selected?blue:surface,foreground=selected?onPrimary:muted;
+      TextView tab=text(labels[i],worker?12:10,foreground,true);
+      tab.setTextColor(WarisanTheme.readableText(foreground,background,ink));
+      tab.setGravity(Gravity.CENTER);
+      tab.setMaxLines(2);
+      tab.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      tab.setSelected(selected);
+      GradientDrawable tabShape=shape(background,10);
+      if(!selected)tabShape.setStroke(dp(1),surfaceAlt);
+      tab.setBackground(tabShape);
+      surfacePressFeedback(tab,10);
+      LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);
+      p.setMargins(dp(2),0,dp(2),0);
+      nav.addView(tab,p);
+      tab.setOnClickListener(v->{activePage=page;draw();});
+    }
+    add(screen,nav,-1,-2);
+  }
+  void drawBrandHeader(){
+    LinearLayout brand=row();
+    brand.setPadding(dp(10),dp(7),dp(10),dp(7));
+    brand.setBackground(cardShape(13));
+    add(brand,brandLogoBadge(46),46,46);
+    LinearLayout copy=col();
+    copy.setPaddingRelative(dp(9),0,0,0);
+    add(copy,text("SATAY CORNER",17,gold,true),-1,-2);
+    gap(copy,3);
+    TextView clock=text("",10,muted,false);
+    add(copy,clock,-1,-2);
+    startHeaderClock(clock);
+    brand.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+    add(body,brand,-1,-2);
+    gap(body,12);
+  }
+  TextView pageTitle(String title){
+    TextView label=text(title,24,ink,true);
+    if(Build.VERSION.SDK_INT>=28)label.setAccessibilityHeading(true);
+    return label;
+  }
   void heading(String title,String subtitle){
-    LinearLayout brand=row();brand.setGravity(Gravity.CENTER_VERTICAL);ImageView logo=new ImageView(this);setStoreLogo(logo);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);add(brand,logo,44,44);LinearLayout brandText=col();brandText.setPadding(dp(9),0,0,0);add(brandText,text("SATAY CORNER",18,ink,true),-1,-2);add(brandText,text("SATAY CORNER  ·  SISTEM JUALAN",9,muted,true),-1,-2);brand.addView(brandText,new LinearLayout.LayoutParams(0,-2,1));TextView clock=text("",9,gold,true);clock.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);add(brand,clock,-2,-2);startHeaderClock(clock);add(body,brand,-1,-2);gap(body,12);
-    View rule=new View(this);rule.setBackgroundColor(surfaceAlt);add(body,rule,-1,1);gap(body,13);
-    add(body,text(title,23,ink,true),-1,-2);gap(body,3);add(body,text(subtitle,12,muted,false),-1,-2);gap(body,15);
+    add(body,pageTitle(title),-1,-2);
+    if(subtitle!=null&&!subtitle.isEmpty()){
+      gap(body,4);add(body,text(subtitle,12,muted,false),-1,-2);
+    }
+    gap(body,10);
     if(branchAccounts!=null&&branchAccounts.active())showSignedInEmail();
   }
   // Account email comes from the currently authenticated Firebase user, never
@@ -422,7 +487,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     String email=signed.getEmail();
     String account=branchAccounts!=null&&branchAccounts.active()
       ?(branchAccounts.staff()?"PEKERJA":"OWNER"):"AKAUN";
-    LinearLayout panel=col();panel.setPadding(dp(13),dp(10),dp(13),dp(10));
+    LinearLayout panel=col();panel.setPadding(dp(11),dp(7),dp(11),dp(7));
     panel.setBackground(cardShape(12));
     add(panel,text("✓  LOG IN · "+account,11,gold,true),-1,-2);gap(panel,3);
     TextView address=text(email==null||email.trim().isEmpty()
@@ -430,16 +495,25 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     address.setMaxLines(2);
     address.setEllipsize(android.text.TextUtils.TruncateAt.END);
     add(panel,address,-1,-2);
-    add(body,panel,-1,-2);gap(body,12);
+    add(body,panel,-1,-2);gap(body,9);
   }
-  void action(String label,Runnable callback){TextView button=text(ui(label)+"   ›",14,ink,true);button.setMinHeight(dp(49));button.setPadding(dp(16),dp(12),dp(14),dp(12));button.setLineSpacing(dp(2),1f);button.setBackground(cardShape(14));add(body,button,-1,-2);gap(body,8);button.setOnClickListener(v->callback.run());}
+  void action(String label,Runnable callback){
+    TextView button=text(ui(label)+"   ›",14,ink,true);
+    button.setMinHeight(dp(48));
+    button.setPadding(dp(12),dp(8),dp(12),dp(8));
+    button.setLineSpacing(dp(2),1f);
+    button.setBackground(cardShape(12));
+    surfacePressFeedback(button,12);
+    add(body,button,-1,-2);gap(body,6);
+    button.setOnClickListener(v->callback.run());
+  }
   void salesSummary(LinearLayout parent,String title,String value,String cash,String qr,String subtitle,Runnable tap){
-    LinearLayout card=col();card.setPadding(dp(20),dp(18),dp(20),dp(18));
-    card.setBackground(borderedCard(true,22));
-    add(card,text(title,11,muted,true),-1,-2);gap(card,10);
+    LinearLayout card=col();card.setPadding(dp(15),dp(12),dp(15),dp(12));
+    card.setBackground(borderedCard(true,14));
+    add(card,text(title,11,muted,true),-1,-2);gap(card,7);
     TextView figure=text(value,32,gold,true);figure.setMaxLines(2);add(card,figure,-1,-2);
-    gap(card,6);add(card,text(subtitle,11,muted,false),-1,-2);gap(card,16);
-    View divider=new View(this);divider.setBackgroundColor(surfaceAlt);add(card,divider,-1,1);gap(card,12);
+    gap(card,5);add(card,text(subtitle,11,muted,false),-1,-2);gap(card,10);
+    View divider=new View(this);divider.setBackgroundColor(surfaceAlt);add(card,divider,-1,1);gap(card,8);
     LinearLayout payments=row();
     for(String[] item:new String[][]{{"CASH",cash},{"QR",qr}}){
       LinearLayout part=col();add(part,text(item[0],10,muted,true),-1,-2);gap(part,5);
@@ -447,9 +521,22 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       payments.addView(part,new LinearLayout.LayoutParams(0,-2,1));
     }
     add(card,payments,-1,-2);add(parent,card,-1,-2);
-    if(tap!=null)card.setOnClickListener(v->tap.run());
+    if(tap!=null){surfacePressFeedback(card,14);card.setOnClickListener(v->tap.run());}
   }
-  void metric(LinearLayout row,String title,String value,int highlight,Runnable tap){LinearLayout card=col();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(12),dp(10),dp(9),dp(10));card.setBackground(cardShape(14));TextView name=text(title,11,muted,true);name.setMaxLines(2);add(card,name,-1,-2);gap(card,8);TextView figure=text(value,value.startsWith("RM")?16:20,highlight,true);figure.setMaxLines(2);add(card,figure,-1,-2);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(106),1);p.setMargins(dp(3),0,dp(3),0);row.addView(card,p);if(tap!=null)card.setOnClickListener(v->tap.run());}
+  void metric(LinearLayout row,String title,String value,int highlight,Runnable tap){
+    LinearLayout card=col();
+    card.setGravity(Gravity.CENTER_VERTICAL);
+    card.setPadding(dp(10),dp(8),dp(10),dp(8));
+    card.setMinHeight(dp(82));
+    card.setBackground(cardShape(12));
+    TextView name=text(title,11,muted,true);
+    add(card,name,-1,-2);gap(card,5);
+    add(card,text(value,value.startsWith("RM")?16:20,highlight,true),-1,-2);
+    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);
+    p.setMargins(dp(3),0,dp(3),0);
+    row.addView(card,p);
+    if(tap!=null){surfacePressFeedback(card,12);card.setOnClickListener(v->tap.run());}
+  }
   /** Green means earned profit, red means a loss, grey means break-even. */
   int profitColor(int cents){
     if(cents>0)return themeLight?0xff007D45:0xff4AF0A0;
@@ -551,7 +638,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setFillViewport(true);previewFrame.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
     int receiptText=0xff26384c,receiptMuted=0xff66788a;
     LinearLayout sheet=col();sheet.setPadding(dp(20),dp(14),dp(20),dp(16));sheet.setBackground(shape(Color.WHITE,10));scroll.addView(sheet);
-    ImageView logo=new ImageView(this);setStoreLogo(logo);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);LinearLayout logoRow=row();logoRow.setGravity(Gravity.CENTER);add(logoRow,logo,74,74);add(sheet,logoRow,-1,-2);gap(sheet,5);
+    ImageView logo=brandLogoBadge(74);LinearLayout logoRow=row();logoRow.setGravity(Gravity.CENTER);add(logoRow,logo,74,74);add(sheet,logoRow,-1,-2);gap(sheet,5);
     TextView brand=text(posPrefs().getString("shop_name","SATAY CORNER"),17,blue,true);brand.setGravity(Gravity.CENTER);add(sheet,brand,-1,-2);
     String phone=posPrefs().getString("receipt_phone","");TextView contact=text(phone.isEmpty()?"No. telefon belum diisi":"Tel: "+phone,11,receiptMuted,false);contact.setGravity(Gravity.CENTER);add(sheet,contact,-1,-2);
     String email=posPrefs().getString("receipt_email","");if(!email.isEmpty()){TextView mail=text(email,11,receiptMuted,false);mail.setGravity(Gravity.CENTER);add(sheet,mail,-1,-2);}
@@ -866,26 +953,26 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     darkBuilder().setTitle("RINGKASAN STOK LIVE").setMessage(report.toString())
       .setPositiveButton("TUTUP",null).show();
   }
-  /** Compact two-column owner cards replace tall duplicate actions. */
+  /** Shared row style for Branch and Settings actions. Cards expand with the text. */
   void ownerTile(LinearLayout line,String name,String detail,Runnable onClick){
     LinearLayout tile=col();
-    tile.setPadding(dp(12),dp(12),dp(9),dp(9));
-    tile.setBackground(cardShape(14));
-    TextView title=text(name,13,ink,true);
-    title.setMaxLines(2);
-    add(tile,title,-1,-2);gap(tile,5);
-    TextView caption=text(detail,10,muted,false);
-    caption.setMaxLines(2);
-    add(tile,caption,-1,-2);
-    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(88),1);
+    tile.setPadding(dp(10),dp(8),dp(10),dp(8));
+    tile.setMinHeight(dp(68));
+    tile.setBackground(cardShape(12));
+    surfacePressFeedback(tile,12);
+    add(tile,text(name,13,ink,true),-1,-2);gap(tile,4);
+    add(tile,text(detail,11,muted,false),-1,-2);
+    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);
     p.setMargins(dp(3),0,dp(3),0);
     line.addView(tile,p);
     tile.setOnClickListener(v->onClick.run());
   }
   void ownerSection(String name){
-    gap(body,9);
-    add(body,text(name,11,gold,true),-1,-2);
-    gap(body,7);
+    gap(body,8);
+    TextView label=text(name,11,gold,true);
+    if(Build.VERSION.SDK_INT>=28)label.setAccessibilityHeading(true);
+    add(body,label,-1,-2);
+    gap(body,6);
   }
   void drawBranchHub(){
     if(!branchAccounts.owner()){
@@ -2683,7 +2770,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setFillViewport(true);previewFrame.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
     int receiptText=0xff26384c,receiptMuted=0xff66788a;
     LinearLayout sheet=col();sheet.setPadding(dp(20),dp(14),dp(20),dp(16));sheet.setBackground(shape(Color.WHITE,10));scroll.addView(sheet);
-    ImageView logo=new ImageView(this);setStoreLogo(logo);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    ImageView logo=brandLogoBadge(74);
     LinearLayout logoRow=row();logoRow.setGravity(Gravity.CENTER);add(logoRow,logo,74,74);add(sheet,logoRow,-1,-2);gap(sheet,5);
     TextView brand=text(posPrefs().getString("shop_name","SATAY CORNER"),17,blue,true);brand.setGravity(Gravity.CENTER);add(sheet,brand,-1,-2);
     String phone=posPrefs().getString("receipt_phone","");

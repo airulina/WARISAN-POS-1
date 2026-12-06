@@ -200,30 +200,10 @@ final class BranchAccounts {
   final ArrayList<String> stockPrimaryIds=new ArrayList<>();
   void drawStockHeader(){
     LinearLayout masthead=host.row();
-    ImageView logo=new ImageView(host);
-    host.setStoreLogo(logo);
-    logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-    // Fit the full square artwork inside the circle, including its wordmark.
-    GradientDrawable logoBadge=new GradientDrawable();
-    logoBadge.setShape(GradientDrawable.OVAL);
-    logoBadge.setColor(0xffffffff);
-    logoBadge.setStroke(host.dp(1),host.themeColor(host.gold));
-    logo.setBackground(logoBadge);
-    logo.setClipToOutline(true);
-    int logoInset=host.dp(8);
-    logo.setPadding(logoInset,logoInset,logoInset,logoInset);
-    logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    host.add(masthead,logo,48,48);
-    TextView brand=host.text("SATAY CORNER",18,host.gold,true);
-    brand.setTypeface(Typeface.SERIF,Typeface.BOLD);brand.setSingleLine(true);
-    brand.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    LinearLayout.LayoutParams title=new LinearLayout.LayoutParams(0,-2,1);
-    title.leftMargin=host.dp(9);masthead.addView(brand,title);
+    masthead.addView(host.pageTitle("Stok"),new LinearLayout.LayoutParams(0,-2,1));
     TextView admin=host.chip("● ADMIN",0xff134f37,0xff56ec96);
     admin.setTextSize(10);host.add(masthead,admin,-2,-2);
-    host.add(host.body,masthead,-1,-2);host.gap(host.body,13);
-    host.add(host.body,host.text("Stok",28,host.ink,true),-1,-2);
-    host.gap(host.body,8);
+    host.add(host.body,masthead,-1,-2);host.gap(host.body,8);
     host.add(host.body,host.text("Cawangan Aktif",17,host.ink,true),-1,-2);
   }
   void loadStockPreview(String id){
@@ -297,6 +277,7 @@ final class BranchAccounts {
     button.setPadding(host.dp(12),host.dp(8),host.dp(12),host.dp(8));
     button.setMinHeight(host.dp(48));
     button.setBackground(stockOutline(background,primary?host.gold:host.surfaceAlt,10,1));
+    host.surfacePressFeedback(button,10);
     host.add(container,button,-1,-2);button.setOnClickListener(v->open.run());
   }
   void stockMetric(LinearLayout container,String label,String value,int color){

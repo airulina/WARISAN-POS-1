@@ -11,17 +11,14 @@ const stockOverview = branch.slice(branch.indexOf('  void showStockBranches(){')
 // The reference image is a dashboard, not a replacement for operational stock.
 assert.match(stockOverview,/drawStockBranchCard\(id,name,stockPrimaryIds\.contains\(id\)\)/);
 assert.match(stockOverview,/drawStockHeader\(\)/);
-assert.match(stockOverview,/"SATAY CORNER"/);
+assert.match(stockOverview,/host\.pageTitle\("Stok"\)/);
 assert.doesNotMatch(stockOverview,/"WARISAN POS-1"/);
 assert.match(stockOverview,/stockMetric\(stats,"Item Aktif"/);
 assert.match(stockOverview,/stockMetric\(stats,"Stok Rendah"/);
 assert.match(stockOverview,/stockMetric\(stats,"Rosak Hari Ini"/);
 assert.match(stockOverview,/LinearLayout stats=stackStats\?host\.col\(\):host\.row\(\)/);
-const masthead = branch.slice(branch.indexOf('  void drawStockHeader('),branch.indexOf('  void loadStockPreview('));
-assert.match(masthead,/logoBadge\.setShape\(GradientDrawable\.OVAL\)/);
-assert.match(masthead,/logo\.setClipToOutline\(true\)/);
-assert.match(masthead,/logo\.setPadding\(logoInset,logoInset,logoInset,logoInset\)/);
-assert.match(masthead,/ImageView\.ScaleType\.FIT_CENTER/);
+// The shared Activity masthead already covers Stock, so it must not draw a second logo.
+assert.doesNotMatch(stockOverview,/setStoreLogo|brandLogoBadge/);
 assert.doesNotMatch(main,/"WARISAN POS-1"/);
 assert.match(stockOverview,/stockBar\(card,/);
 assert.match(stockOverview,/stockAction\(card,"☷  Lihat Stok   ›",true,/);

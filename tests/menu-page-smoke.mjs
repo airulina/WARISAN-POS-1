@@ -13,7 +13,7 @@ const menuPage=main.split('if(activePage!=0){drawPage();addNavigation(screen);re
 assert.doesNotMatch(menuPage,/TOTAL SALE/);
 assert.doesNotMatch(menuPage,/salesSummary\(/);
 assert.match(menuPage,/Pilih menu/);
-assert.match(menuPage,/setStoreLogo\(logo\)/);
+assert.match(main,/scroll\.addView\(body\);\s*(?:\/\/[^\n]*\n\s*)?drawBrandHeader\(\);/);
 // TOTAL SALE stays on SALE page and Owner DUIT overview.
 assert.match(main,/salesSummary\(body,"TOTAL SALE",money\(sessionSales\(day\)\)/);
 assert.match(owner,/salesSummary\(overallCard,"TOTAL SALE"/);
@@ -42,6 +42,6 @@ assert.match(live,/padStockSlots\(readStock\(snap\),item\+1\)/);
 assert.match(live,/fitOrderSlots\(quantities,remaining.size\(\)\)/);
 assert.match(live.split('void publishMenu(){')[1].split('private ArrayList<Long> readStock')[0],/runTransaction/);
 
-assert.match(gradle,/versionCode 61/);
-assert.match(gradle,/versionName '3\.46\.10'/);
+assert.match(gradle,/versionCode 62/);
+assert.match(gradle,/versionName '3\.46\.11'/);
 console.log('PASS: MENU page hides TOTAL SALE; add/delete menu and Live stock slot fixes');
