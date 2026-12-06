@@ -198,9 +198,9 @@ final class BranchAccounts {
   final ArrayList<String> stockPrimaryIds=new ArrayList<>();
   void drawStockHeader(){
     LinearLayout masthead=host.row();
-    ImageView logo=new ImageView(host);host.setStoreLogo(logo);host.makeCircle(logo);
+    ImageView logo=new ImageView(host);host.setStoreLogo(logo);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
     host.add(masthead,logo,54,54);
-    TextView brand=host.text("WARISAN POS",20,host.gold,true);
+    TextView brand=host.text("SATAY CORNER",20,host.gold,true);
     brand.setTypeface(Typeface.SERIF,Typeface.BOLD);brand.setSingleLine(true);
     brand.setEllipsize(android.text.TextUtils.TruncateAt.END);
     LinearLayout.LayoutParams title=new LinearLayout.LayoutParams(0,-2,1);
@@ -592,7 +592,7 @@ final class BranchAccounts {
     LinearLayout form=host.col();form.setPadding(host.dp(18),0,host.dp(18),0);
     EditText business=entry("Nama perniagaan"),branch=entry("Nama branch pertama");
     host.add(form,business,-1,-2);host.add(form,branch,-1,-2);
-    host.darkBuilder().setTitle("Daftar Owner · WARISAN POS")
+    host.darkBuilder().setTitle("Daftar Owner · SATAY CORNER")
       .setMessage("Akaun Google ini akan menjadi Owner bagi perniagaan baharu.")
       .setView(form).setPositiveButton("Daftar",(d,w)->{
         String company=business.getText().toString().trim();

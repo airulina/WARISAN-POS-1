@@ -57,14 +57,14 @@ final class WarisanPrinting {
     }
 
     static void monthA4(MainActivity activity, String month) {
-        print(activity, "Warisan POS Bulanan "+month, out -> {
+        print(activity, "Satay Corner Bulanan "+month, out -> {
             PdfDocument pdf = new PdfDocument();
             try {
                 PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(595,842,1).create());
                 Canvas c=page.getCanvas();c.drawColor(Color.WHITE);
                 Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
                 p.setColor(Color.rgb(12,40,66));p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(22);
-                c.drawText("WARISAN POS",40,55,p);
+                c.drawText("SATAY CORNER",40,55,p);
                 p.setTextSize(14);c.drawText("LAPORAN JUALAN BULAN "+month,40,82,p);
                 p.setColor(Color.DKGRAY);p.setTextSize(11);
                 c.drawText("TARIKH",42,127,p);c.drawText("ORDER",310,127,p);c.drawText("JUALAN",426,127,p);

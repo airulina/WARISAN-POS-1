@@ -1175,7 +1175,7 @@ final class LiveBranchStore {
           tx+=doc.getLong("transactions")==null?0:doc.getLong("transactions");
           byDay.append(doc.getId()).append("   ").append(host.money((int)s)).append("\n");
         }
-        String report="WARISAN POS · LAPORAN LIVE\n"+accounts.branchName()+"\n"+
+        String report="SATAY CORNER · LAPORAN LIVE\n"+accounts.branchName()+"\n"+
           month+"\n\nJualan: "+host.money((int)sale)+
           "\nTunai: "+host.money((int)cash)+"\nQR: "+host.money((int)qr)+
           "\nTransaksi: "+tx+"\n\n"+(byDay.length()==0?"Belum ada rekod live":byDay.toString());

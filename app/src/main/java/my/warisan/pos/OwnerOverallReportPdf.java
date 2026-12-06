@@ -48,7 +48,7 @@ final class OwnerOverallReportPdf {
       days.put(e.getKey(),new OwnerCashflow.Day(src.sales,src.cash,src.qr,src.transactions,false));
       overall.add(src);
     }
-    WarisanPrinting.print(host,"Warisan POS · Semua Branch · "+month,out->{
+    WarisanPrinting.print(host,"Satay Corner · Semua Branch · "+month,out->{
       PDF_ENGLISH.set(host.english());
       PdfDocument pdf=new PdfDocument();
       try{
@@ -121,7 +121,7 @@ final class OwnerOverallReportPdf {
   }
   private static void header(Canvas c,Paint p,String title,String period){
     p.setColor(NAVY);c.drawRect(0,0,595,96,p);
-    label(c,p,"WARISAN POS",40,38,20,Color.WHITE,true);
+    label(c,p,"SATAY CORNER",40,38,20,Color.WHITE,true);
     label(c,p,title,40,62,12,Color.WHITE,true);
     label(c,p,period,40,82,11,Color.WHITE,false);
   }

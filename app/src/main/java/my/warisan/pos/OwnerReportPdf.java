@@ -72,7 +72,7 @@ final class OwnerReportPdf {
       sold=host.soldNetBetween(from,to);
     }else{sale=0;cost=0;operating=0;profit=0;sold=new int[0];}
     final String[] names=host.names.clone();
-    WarisanPrinting.print(host,"WARISAN POS · "+name+" · "+period, out->{
+    WarisanPrinting.print(host,"SATAY CORNER · "+name+" · "+period, out->{
       PDF_ENGLISH.set(host.english());
       PdfDocument pdf=new PdfDocument();
       try{
@@ -149,7 +149,7 @@ final class OwnerReportPdf {
   }
   private static void header(Canvas c,Paint p,String branch,String month,String subtitle){
     p.setColor(NAVY);c.drawRect(0,0,595,94,p);
-    title(c,p,"WARISAN POS",40,39,20,Color.WHITE);
+    title(c,p,"SATAY CORNER",40,39,20,Color.WHITE);
     label(c,p,subtitle,40,61,10,Color.WHITE);
     label(c,p,branch+"   •   "+month,40,83,10,Color.WHITE);
   }

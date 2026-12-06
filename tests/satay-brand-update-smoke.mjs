@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+const read=p=>readFileSync(p,'utf8');
+const root='app/src/main/java/my/warisan/pos/';
+const main=read(root+'MainActivity.java'), update=read(root+'SatayAppUpdate.java'), gradle=read('app/build.gradle'), manifest=read('app/src/main/AndroidManifest.xml');
+assert.match(manifest,/android:label="Satay Corner"/);
+assert.match(gradle,/applicationId 'my\.warisan\.pos'/);
+assert.match(gradle,/versionCode 59/);
+assert.match(main,/SATAY CORNER/);
+assert.match(main,/SatayAppUpdate\.check\(this\)/);
+assert.match(update,/releases\/latest/);
+assert.ok(existsSync('app/src/main/res/drawable-nodpi/warisan_logo.jpg'));
+console.log('PASS: brand and update wiring');

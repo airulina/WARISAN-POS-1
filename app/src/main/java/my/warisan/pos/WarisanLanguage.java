@@ -552,6 +552,11 @@ final class WarisanLanguage {
     alias("Facebook", "Facebook", "Facebook");
     alias("QR / DuitNow", "QR / DuitNow", "QR / DuitNow");
     alias("WARISAN POS", "WARISAN POS", "WARISAN POS");
+    alias("SATAY CORNER", "SATAY CORNER", "SATAY CORNER");
+    exact("SATAY CORNER  ·  SISTEM JUALAN", "SATAY CORNER · SISTEM JUALAN", "SATAY CORNER · SALES SYSTEM");
+    exact("Semak Update", "Semak Update", "Check for Update");
+    exact("KEMAS KINI APLIKASI", "KEMAS KINI APLIKASI", "APP UPDATE");
+    exact("Logo Asal", "Logo Asal", "Default Logo");
     alias("KIOS WARISAN", "KIOS WARISAN", "WARISAN KIOSK");
     alias("Urus cawangan, status operasi dan pekerja.", "Urus cawangan, status operasi dan pekerja.", "Manage branches, operating status and employees.");
     alias("Keseluruhan jualan. Tekan TOTAL SALE untuk pilih branch.", "Keseluruhan jualan. Tekan JUMLAH JUALAN untuk memilih cawangan.", "Overall sales. Tap TOTAL SALES to select a branch.");
