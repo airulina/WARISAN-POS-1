@@ -527,7 +527,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     LinearLayout card=col();
     card.setGravity(Gravity.CENTER_VERTICAL);
     card.setPadding(dp(10),dp(8),dp(10),dp(8));
-    card.setMinHeight(dp(82));
+    card.setMinimumHeight(dp(82));
     card.setBackground(cardShape(12));
     TextView name=text(title,11,muted,true);
     add(card,name,-1,-2);gap(card,5);
@@ -957,7 +957,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
   void ownerTile(LinearLayout line,String name,String detail,Runnable onClick){
     LinearLayout tile=col();
     tile.setPadding(dp(10),dp(8),dp(10),dp(8));
-    tile.setMinHeight(dp(68));
+    tile.setMinimumHeight(dp(68));
     tile.setBackground(cardShape(12));
     surfacePressFeedback(tile,12);
     add(tile,text(name,13,ink,true),-1,-2);gap(tile,4);
