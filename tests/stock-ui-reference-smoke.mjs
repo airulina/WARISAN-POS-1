@@ -13,17 +13,19 @@ assert.match(stockOverview,/drawStockBranchCard\(id,name,stockPrimaryIds\.contai
 assert.match(stockOverview,/drawStockHeader\(\)/);
 assert.match(stockOverview,/"SATAY CORNER"/);
 assert.doesNotMatch(stockOverview,/"WARISAN POS-1"/);
-assert.match(stockOverview,/stockMetric\(stats,"◇","Item Aktif"/);
-assert.match(stockOverview,/stockMetric\(stats,"▲","Stok Rendah"/);
-assert.match(stockOverview,/stockMetric\(stats,"!","Rosak Hari Ini"/);
-assert.match(stockOverview,/LinearLayout stats=host\.col\(\)/);
-const stockMetric = branch.slice(branch.indexOf('  void stockMetric('),branch.indexOf('  void stockBar('));
-assert.doesNotMatch(stockMetric,/stockOutline\(/);
-assert.match(stockMetric,/host\.add\(container,line,-1,-2\)/);
+assert.match(stockOverview,/stockMetric\(stats,"Item Aktif"/);
+assert.match(stockOverview,/stockMetric\(stats,"Stok Rendah"/);
+assert.match(stockOverview,/stockMetric\(stats,"Rosak Hari Ini"/);
+assert.match(stockOverview,/LinearLayout stats=stackStats\?host\.col\(\):host\.row\(\)/);
+const masthead = branch.slice(branch.indexOf('  void drawStockHeader('),branch.indexOf('  void loadStockPreview('));
+assert.match(masthead,/logoBadge\.setShape\(GradientDrawable\.OVAL\)/);
+assert.match(masthead,/logo\.setClipToOutline\(true\)/);
+assert.match(masthead,/logo\.setPadding\(logoInset,logoInset,logoInset,logoInset\)/);
+assert.match(masthead,/ImageView\.ScaleType\.FIT_CENTER/);
 assert.doesNotMatch(main,/"WARISAN POS-1"/);
 assert.match(stockOverview,/stockBar\(card,/);
-assert.match(stockOverview,/stockGoldButton\(card,"☷  Lihat Stok   ›"/);
-assert.match(stockOverview,/stockGoldButton\(host\.body,"▣  Restock Cawangan \(Admin Sahaja\)"/);
+assert.match(stockOverview,/stockAction\(card,"☷  Lihat Stok   ›",true,/);
+assert.match(stockOverview,/stockAction\(host\.body,"▣  Restock Cawangan \(Admin Sahaja\)",false,/);
 assert.match(stockOverview,/openArchivedBranchReport\(id\)/);
 
 // Summary uses only a server read; no new writes or stock calculations are persisted.

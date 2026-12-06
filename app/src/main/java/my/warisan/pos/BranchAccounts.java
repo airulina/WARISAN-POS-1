@@ -144,9 +144,7 @@ final class BranchAccounts {
       stockListOwner=uid;
     }
     drawStockHeader();
-    host.add(host.body,host.text("Cawangan yang diaktifkan akan dipaparkan di sini secara automatik.",
-      12,host.muted,false),-1,-2);
-    host.gap(host.body,9);
+    host.gap(host.body,8);
     if(!stockBranchesLoaded){
       host.add(host.body,host.text(stockBranchesLoading?
         "Sedang mendapatkan senarai branch...":"Memuatkan senarai branch...",12,host.muted,false),-1,-2);
@@ -163,30 +161,34 @@ final class BranchAccounts {
       drawStockBranchCard(id,name,stockPrimaryIds.contains(id));
     }
     if(!archivedStockIds.isEmpty()){
-      LinearLayout archive=host.col();archive.setPadding(host.dp(13),host.dp(12),host.dp(13),host.dp(12));
-      archive.setBackground(stockOutline(host.surfaceAlt,host.muted,12,1));
-      TextView heading=host.text("▣  Arkib Cawangan ("+archivedStockIds.size()+")",16,host.ink,true);
+      LinearLayout archive=host.col();archive.setPadding(host.dp(11),host.dp(10),host.dp(11),host.dp(10));
+      archive.setBackground(stockOutline(host.surface,host.surfaceAlt,13,1));
+      TextView heading=host.text("▣  Arkib Cawangan ("+archivedStockIds.size()+")",15,host.ink,true);
       host.add(archive,heading,-1,-2);
-      host.add(archive,host.text("Cawangan yang ditutup kekal disimpan di sini.",11,host.muted,false),-1,-2);
-      host.gap(archive,9);
+      host.gap(archive,7);
       for(int i=0;i<archivedStockIds.size();i++){
         final String id=archivedStockIds.get(i),name=archivedStockNames.get(i);
-        LinearLayout line=host.row();line.setPadding(host.dp(10),host.dp(10),host.dp(10),host.dp(10));
-        line.setBackground(host.shape(host.surface,10));
+        if(i>0)host.gap(archive,5);
+        LinearLayout line=host.row();line.setPadding(host.dp(8),host.dp(6),host.dp(8),host.dp(6));
+        line.setBackground(host.shape(host.surfaceAlt,10));
         LinearLayout detail=host.col();
         host.add(detail,host.text("▣  "+name,14,host.ink,true),-1,-2);
         host.add(detail,host.text("DITUTUP KEKAL · Rekod disimpan",10,host.muted,false),-1,-2);
         line.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
-        TextView records=host.chip("Lihat Rekod",host.surfaceAlt,host.ink);
-        host.add(line,records,-2,38);
+        TextView records=host.chip("Lihat Rekod",host.surface,host.ink);
+        records.setTextSize(12);
+        records.setMinHeight(host.dp(48));
+        LinearLayout.LayoutParams recordParams=host.params(-2,-2);
+        recordParams.setMarginStart(host.dp(6));
+        line.addView(records,recordParams);
         line.setOnClickListener(v->host.ownerCashflow.openArchivedBranchReport(id));
         records.setOnClickListener(v->host.ownerCashflow.openArchivedBranchReport(id));
-        host.add(archive,line,-1,-2);host.gap(archive,5);
+        host.add(archive,line,-1,-2);
       }
       host.add(host.body,archive,-1,-2);host.gap(host.body,12);
     }
     if(!stockBranchIds.isEmpty()){
-      stockGoldButton(host.body,"▣  Restock Cawangan (Admin Sahaja)",()->chooseStockRestock());
+      stockAction(host.body,"▣  Restock Cawangan (Admin Sahaja)",false,()->chooseStockRestock());
       host.gap(host.body,10);
     }
     TextView refresh=host.text("↻  Segarkan paparan stok",12,host.muted,true);
@@ -198,19 +200,31 @@ final class BranchAccounts {
   final ArrayList<String> stockPrimaryIds=new ArrayList<>();
   void drawStockHeader(){
     LinearLayout masthead=host.row();
-    ImageView logo=new ImageView(host);host.setStoreLogo(logo);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-    host.add(masthead,logo,54,54);
-    TextView brand=host.text("SATAY CORNER",20,host.gold,true);
+    ImageView logo=new ImageView(host);
+    host.setStoreLogo(logo);
+    logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    // Fit the full square artwork inside the circle, including its wordmark.
+    GradientDrawable logoBadge=new GradientDrawable();
+    logoBadge.setShape(GradientDrawable.OVAL);
+    logoBadge.setColor(0xffffffff);
+    logoBadge.setStroke(host.dp(1),host.themeColor(host.gold));
+    logo.setBackground(logoBadge);
+    logo.setClipToOutline(true);
+    int logoInset=host.dp(8);
+    logo.setPadding(logoInset,logoInset,logoInset,logoInset);
+    logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    host.add(masthead,logo,48,48);
+    TextView brand=host.text("SATAY CORNER",18,host.gold,true);
     brand.setTypeface(Typeface.SERIF,Typeface.BOLD);brand.setSingleLine(true);
     brand.setEllipsize(android.text.TextUtils.TruncateAt.END);
     LinearLayout.LayoutParams title=new LinearLayout.LayoutParams(0,-2,1);
     title.leftMargin=host.dp(9);masthead.addView(brand,title);
     TextView admin=host.chip("● ADMIN",0xff134f37,0xff56ec96);
-    admin.setTextSize(10);host.add(masthead,admin,-2,34);
-    host.add(host.body,masthead,-1,-2);host.gap(host.body,18);
-    host.add(host.body,host.text("Stok",30,host.ink,true),-1,-2);
-    host.gap(host.body,12);
-    host.add(host.body,host.text("Cawangan Aktif",20,host.ink,true),-1,-2);
+    admin.setTextSize(10);host.add(masthead,admin,-2,-2);
+    host.add(host.body,masthead,-1,-2);host.gap(host.body,13);
+    host.add(host.body,host.text("Stok",28,host.ink,true),-1,-2);
+    host.gap(host.body,8);
+    host.add(host.body,host.text("Cawangan Aktif",17,host.ink,true),-1,-2);
   }
   void loadStockPreview(String id){
     if(!owner()||stockPreviews.containsKey(id))return;
@@ -273,24 +287,42 @@ final class BranchAccounts {
     GradientDrawable shape=host.shape(background,radius);
     shape.setStroke(host.dp(thickness),host.themeColor(stroke));return shape;
   }
-  void stockGoldButton(LinearLayout container,String label,Runnable open){
-    TextView button=host.text(label,15,host.onAccent,true);button.setGravity(Gravity.CENTER);
-    button.setPadding(host.dp(8),host.dp(12),host.dp(8),host.dp(12));
-    GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-      new int[]{host.themeColor(0xffffd67b),host.themeColor(host.gold)});
-    bg.setCornerRadius(host.dp(11));button.setBackground(bg);
-    host.add(container,button,-1,51);button.setOnClickListener(v->open.run());
+  void stockAction(LinearLayout container,String label,boolean primary,Runnable open){
+    int background=primary?host.gold:host.surface;
+    int preferred=primary?host.onAccent:host.ink;
+    int color=WarisanTheme.readableText(host.themeColor(preferred),host.themeColor(background),host.themeColor(host.ink));
+    TextView button=host.text(label,14,color,true);
+    button.setTextColor(color);
+    button.setGravity(Gravity.CENTER);
+    button.setPadding(host.dp(12),host.dp(8),host.dp(12),host.dp(8));
+    button.setMinHeight(host.dp(48));
+    button.setBackground(stockOutline(background,primary?host.gold:host.surfaceAlt,10,1));
+    host.add(container,button,-1,-2);button.setOnClickListener(v->open.run());
   }
-  void stockMetric(LinearLayout container,String symbol,String label,String value,int color){
-    // Keep the figures, but display them as plain inventory rows without tiles.
-    LinearLayout line=host.row();line.setGravity(Gravity.CENTER_VERTICAL);
-    TextView title=host.text(symbol+"  "+label,12,host.ink,true);
-    title.setSingleLine(true);
-    line.addView(title,new LinearLayout.LayoutParams(0,host.dp(31),1));
+  void stockMetric(LinearLayout container,String label,String value,int color){
+    boolean stacked=container.getOrientation()==LinearLayout.VERTICAL;
+    LinearLayout tile=stacked?host.row():host.col();
+    tile.setGravity(stacked?Gravity.CENTER_VERTICAL:Gravity.START);
+    tile.setPadding(host.dp(8),host.dp(6),host.dp(8),host.dp(6));
+    tile.setBackground(host.shape(host.surfaceAlt,9));
+    TextView title=host.text(label,12,host.ink,true);
     TextView amount=host.text(value,18,color,true);
-    amount.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-    line.addView(amount,new LinearLayout.LayoutParams(host.dp(55),host.dp(31)));
-    host.add(container,line,-1,-2);
+    amount.setTextColor(WarisanTheme.readableText(host.themeColor(color),
+      host.themeColor(host.surfaceAlt),host.themeColor(host.ink)));
+    amount.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+    LinearLayout.LayoutParams tileParams;
+    if(stacked){
+      tile.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
+      host.add(tile,amount,-2,-2);
+      tileParams=host.params(-1,-2);
+      if(container.getChildCount()>0)tileParams.topMargin=host.dp(4);
+    }else{
+      host.add(tile,amount,-2,-2);
+      host.add(tile,title,-1,-2);
+      tileParams=new LinearLayout.LayoutParams(0,-1,1f);
+      if(container.getChildCount()>0)tileParams.setMarginStart(host.dp(5));
+    }
+    container.addView(tile,tileParams);
   }
   void stockBar(LinearLayout panel,String label,long amount,long maximum){
     LinearLayout line=host.row();
@@ -311,30 +343,32 @@ final class BranchAccounts {
   }
   void drawStockBranchCard(String id,String name,boolean primary){
     StockPreview p=shownStockPreview(id);
-    LinearLayout card=host.col();card.setPadding(host.dp(13),host.dp(13),host.dp(13),host.dp(13));
-    card.setBackground(stockOutline(host.surface,host.gold,15,2));
+    LinearLayout card=host.col();card.setPadding(host.dp(11),host.dp(11),host.dp(11),host.dp(11));
+    card.setBackground(stockOutline(host.surface,primary?host.gold:host.surfaceAlt,13,1));
     LinearLayout head=host.row();
-    host.add(head,host.text("▣",26,host.gold,true),30,45);
-    LinearLayout info=host.col();info.setPadding(host.dp(9),0,0,0);
-    host.add(info,host.text(name+(primary?"  🔒":""),18,host.ink,true),-1,-2);
+    LinearLayout info=host.col();info.setPadding(0,0,host.dp(6),0);
+    host.add(info,host.text(name+(primary?"  🔒":""),17,host.ink,true),-1,-2);
     host.add(info,host.text(primary?"Cawangan utama sistem · Tidak boleh diarkibkan":
       "Cawangan aktif",11,host.muted,false),-1,-2);
     head.addView(info,new LinearLayout.LayoutParams(0,-2,1));
     TextView status=host.chip(primary?"KEKAL AKTIF":"● AKTIF",
       primary?host.gold:0xff134f37,primary?host.onAccent:0xff55e99a);
-    status.setTextSize(10);host.add(head,status,-2,34);
-    host.add(card,head,-1,-2);host.gap(card,10);
-    LinearLayout stats=host.col();
+    status.setTextSize(10);host.add(head,status,-2,-2);
+    host.add(card,head,-1,-2);host.gap(card,8);
+    android.content.res.Configuration display=host.getResources().getConfiguration();
+    boolean stackStats=display.screenWidthDp<350||display.fontScale>1.2f;
+    LinearLayout stats=stackStats?host.col():host.row();
+    stats.setBaselineAligned(false);
     if(p==null||!p.ready||p.error||(!p.live&&!id.equals(branchId()))){
-      stockMetric(stats,"◇","Item Aktif","—",host.ink);
-      stockMetric(stats,"▲","Stok Rendah","—",host.gold);
+      stockMetric(stats,"Item Aktif","—",host.ink);
+      stockMetric(stats,"Stok Rendah","—",host.gold);
     }else{
       int active=0,low=0;
       for(int i=0;i<p.quantity.size();i++)if(previewVisible(p,i)){
         active++;if(!unitUnlimited(i)&&p.quantity.get(i)<PREVIEW_LOW_STOCK)low++;
       }
-      stockMetric(stats,"◇","Item Aktif",""+active,0xff35cf7b);
-      stockMetric(stats,"▲","Stok Rendah",""+low,0xffffc452);
+      stockMetric(stats,"Item Aktif",""+active,0xff35cf7b);
+      stockMetric(stats,"Stok Rendah",""+low,0xffffc452);
     }
     // Damage is stored in branch-local history; other branches cannot be given an invented zero.
     String damage="—";
@@ -349,7 +383,7 @@ final class BranchAccounts {
       }
       damage=""+count;
     }
-    stockMetric(stats,"!","Rosak Hari Ini",damage,0xffff6868);
+    stockMetric(stats,"Rosak Hari Ini",damage,0xffff6868);
     host.add(card,stats,-1,-2);host.gap(card,10);
     if(p==null||!p.ready){
       host.add(card,host.text("Sedang memuatkan inventori cawangan...",11,host.muted,false),-1,-2);
@@ -369,9 +403,9 @@ final class BranchAccounts {
       }
       if(shown==0)host.add(card,host.text("Tiada item stok untuk dipaparkan.",11,host.muted,false),-1,-2);
     }
-    host.gap(card,12);
-    stockGoldButton(card,"☷  Lihat Stok   ›",()->openStockBranch(id,name));
-    host.add(host.body,card,-1,-2);host.gap(host.body,12);
+    host.gap(card,8);
+    stockAction(card,"☷  Lihat Stok   ›",true,()->openStockBranch(id,name));
+    host.add(host.body,card,-1,-2);host.gap(host.body,9);
   }
   void chooseStockRestock(){
     if(!owner()||stockBranchIds.isEmpty())return;
