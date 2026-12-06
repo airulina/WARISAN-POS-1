@@ -514,6 +514,10 @@ final class WarisanLanguage {
     alias("Refresh", "Segar Semula", "Refresh");
     alias("Email", "E-mel", "Email");
     alias("Bank Setting", "Tetapan Bank", "Bank Settings");
+    exact("ToyyibPay Setting", "Tetapan ToyyibPay", "ToyyibPay Settings");
+    exact("TOYYIBPAY SETTING", "TETAPAN TOYYIBPAY", "TOYYIBPAY SETTINGS");
+    exact("QR MANUAL", "QR MANUAL", "QR MANUAL");
+    exact("QR AUTO", "QR AUTO", "QR AUTO");
     alias("Api & Merchant", "API dan Peniaga", "API & Merchant");
     alias("Active", "Aktif", "Active");
     alias("Blocked", "Disekat", "Blocked");

@@ -1121,9 +1121,9 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
           "Jualan, stok, QR dan data branch tidak berubah.",11,muted,false),-1,-2);
         ownerSection("PEMBAYARAN");
         LinearLayout payment=row();
-        ownerTile(payment,"QR / DuitNow","QR TNG / DuitNow sedia ada",
+        ownerTile(payment,"QR / DuitNow","QR Manual · Upload gambar",
           ()->openQrDuitNowSettings());
-        ownerTile(payment,"Bank Setting","Bank · Merchant · API",
+        ownerTile(payment,"ToyyibPay Setting","QR Auto · API",
           ()->{activePage=10;draw();});
         add(body,payment,-1,-2);
         ownerSection("AKAUN & BACKUP");
@@ -1231,25 +1231,18 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       action("No. lesen / pendaftaran",()->editShopInfo("company_reg","No. lesen / pendaftaran perniagaan",""));
       action("Alamat HQ",()->editShopInfo("company_hq","Alamat HQ",""));
     }else if(activePage==10){
-      heading("BANK SETTING","Tetapan bank, merchant dan API sahaja. QR TNG / DuitNow ada di Setting → QR / DuitNow.");
+      if(!branchAccounts.owner()){message("Tetapan ToyyibPay hanya untuk Owner.");activePage=4;draw();return;}
+      heading("TOYYIBPAY SETTING","QR Auto sahaja. QR Manual tidak memerlukan akaun ToyyibPay.");
       action("‹  Kembali ke Setting",()->{activePage=4;draw();});
-      String provider=posPrefs().getString("payment_provider","Static DuitNow");
-      action("Provider · "+provider,()->editPaymentProvider());
-      if("Billplz".equals(provider)){
-        action("Collection ID",()->editPaymentSetting("payment_collection_id","Collection ID",""));
-        action("Secret Key",()->editPaymentSetting("payment_secret","Billplz Secret Key",""));
-        action("API Base URL",()->editPaymentSetting("payment_base_url","API Base URL","https://www.billplz.com/api/v3"));
-        action("Callback URL",()->editPaymentSetting("payment_callback_url","Callback URL (HTTPS)","https://..."));
-        action("Redirect URL",()->editPaymentSetting("payment_redirect_url","Redirect URL (pilihan)","https://..."));
-        action("Email pelanggan / kaunter",()->editPaymentSetting("payment_customer_email","Email untuk Billplz",""));
-      }else{
-        action("Merchant ID",()->editPaymentSetting("payment_merchant_id","Merchant ID",""));
-        action("API / Public Key",()->editPaymentSetting("payment_api_key","API / Public Key",""));
-        action("Secret Key",()->editPaymentSetting("payment_secret","Secret Key",""));
-        action("API Base URL",()->editPaymentSetting("payment_base_url","API Base URL",""));
-      }
-      action("Test Connection",()->testPaymentConnection());
-      action("Padam konfigurasi merchant",()->deletePaymentConfig());
+      add(body,text("QR AUTO · BELUM AKTIF",16,gold,true),-1,-2);gap(body,8);
+      add(body,text("Provider: ToyyibPay · DuitNow Dynamic QR",13,ink,true),-1,-2);gap(body,8);
+      action("Category Code · "+(posPrefs().getString("toyyib_category","").isEmpty()?"Belum diisi":posPrefs().getString("toyyib_category","")),()->editToyyibSetting("toyyib_category","Category Code","Category Code ToyyibPay"));
+      action("Environment · "+posPrefs().getString("toyyib_environment","Sandbox"),()->chooseToyyibEnvironment());
+      action("Backend URL · "+(posPrefs().getString("toyyib_backend","").isEmpty()?"Belum diisi":"Disimpan"),()->editToyyibSetting("toyyib_backend","Backend URL (HTTPS)","https://backend.example.com"));
+      add(body,text("User Secret Key disimpan di server sahaja, bukan dalam telefon. QR Auto belum boleh menerima bayaran sehingga backend dan akses Dynamic QR disahkan.",12,muted,false),-1,-2);gap(body,8);
+      action("Test Connection",()->testToyyibConnection());
+      action("Buka dashboard ToyyibPay",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://toyyibpay.com")));}catch(Exception e){message("Pelayar tidak tersedia.");}});
+      action("Padam tetapan ToyyibPay",()->deleteToyyibConfig());
     }else if(activePage==9){
       heading("Reset","Pilihan reset data WarisanPOS.");
       action("‹  Kembali ke Setting",()->{activePage=4;draw();});
@@ -1940,14 +1933,49 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     AlertDialog dialog=darkBuilder().setView(box).setPositiveButton("OK",null).create();
     dialog.setOnShowListener(v->styleDarkDialogNow(dialog));dialog.show();
   }
-  void editPaymentProvider(){String[] options={"Static DuitNow","Billplz","HitPay","Maybank QRPayBiz","Custom API"};String current=posPrefs().getString("payment_provider","Static DuitNow");int checked=0;for(int i=0;i<options.length;i++)if(options[i].equals(current))checked=i;final int initial=checked;darkBuilder().setTitle("Pilih payment provider").setSingleChoiceItems(options,checked,null).setPositiveButton("Simpan",(d,w)->{AlertDialog a=(AlertDialog)d;int pos=a.getListView().getCheckedItemPosition();if(pos<0)pos=initial;android.content.SharedPreferences.Editor e=posPrefs().edit().putString("payment_provider",options[pos]);if("Billplz".equals(options[pos])&&posPrefs().getString("payment_base_url","").trim().isEmpty())e.putString("payment_base_url","https://www.billplz.com/api/v3");e.apply();draw();}).setNegativeButton("Batal",null).show();}
-  void editPaymentSetting(String key,String title,String hint){EditText input=new EditText(this);input.setSingleLine(true);input.setHint(hint);String old=posPrefs().getString(key,"");input.setText(old);if(key.contains("secret")||key.contains("api_key"))input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);styleInput(input);darkBuilder().setTitle(title).setView(input).setPositiveButton("Simpan",(d,w)->{posPrefs().edit().putString(key,input.getText().toString().trim()).apply();message(title+" disimpan pada device.");}).setNegativeButton("Batal",null).show();}
-  String billplzBase(){String b=posPrefs().getString("payment_base_url","https://www.billplz.com/api/v3").trim();while(b.endsWith("/"))b=b.substring(0,b.length()-1);return b;}
-  String billplzAuth(){String secret=posPrefs().getString("payment_secret","").trim();return "Basic "+android.util.Base64.encodeToString((secret+":").getBytes(StandardCharsets.UTF_8),android.util.Base64.NO_WRAP);}
-  String form(String v)throws Exception{return java.net.URLEncoder.encode(v==null?"":v,"UTF-8");}
-  String httpBillplz(String method,String url,String body)throws Exception{java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(url).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setRequestMethod(method);c.setRequestProperty("Authorization",billplzAuth());c.setRequestProperty("Accept","application/json");if(body!=null){c.setDoOutput(true);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");try(OutputStream out=c.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}}int code=c.getResponseCode();InputStream in=code>=200&&code<300?c.getInputStream():c.getErrorStream();StringBuilder r=new StringBuilder();if(in!=null)try(java.io.BufferedReader br=new java.io.BufferedReader(new java.io.InputStreamReader(in,StandardCharsets.UTF_8))){String line;while((line=br.readLine())!=null)r.append(line);}if(code<200||code>=300)throw new IOException("HTTP "+code+" "+r);return r.toString();}
-  void testPaymentConnection(){String provider=posPrefs().getString("payment_provider","Static DuitNow");if("Static DuitNow".equals(provider)){message("Static DuitNow tidak memerlukan API connection.");return;}if(!"Billplz".equals(provider)){String base=posPrefs().getString("payment_base_url","").trim(),key=posPrefs().getString("payment_api_key","").trim();if(base.isEmpty()||key.isEmpty()){message("Isi API Base URL dan API/Public Key dahulu.");return;}message("Konfigurasi "+provider+" tersedia.");return;}String secret=posPrefs().getString("payment_secret","").trim();if(secret.isEmpty()){message("Isi Billplz Secret Key dahulu.");return;}message("Menguji sambungan Billplz…");new Thread(()->{try{httpBillplz("GET",billplzBase()+"/collections?status=active",null);runOnUiThread(()->message("Billplz berjaya disambungkan."));}catch(Exception e){runOnUiThread(()->message("Billplz gagal disambungkan. Semak Secret Key, Base URL dan internet."));}}).start();}
-  void deletePaymentConfig(){darkBuilder().setTitle("Padam konfigurasi merchant?").setMessage("Konfigurasi payment akan dipadam dari telefon ini.").setPositiveButton("PADAM",(d,w)->{posPrefs().edit().remove("payment_provider").remove("payment_merchant_id").remove("payment_api_key").remove("payment_secret").remove("payment_base_url").remove("payment_collection_id").remove("payment_callback_url").remove("payment_redirect_url").remove("payment_customer_email").apply();draw();message("Konfigurasi merchant dipadam.");}).setNegativeButton("Batal",null).show();}
+  void editToyyibSetting(String key,String title,String hint){
+    if(!branchAccounts.owner())return;
+    EditText input=new EditText(this);input.setSingleLine(true);input.setHint(hint);input.setText(posPrefs().getString(key,""));styleInput(input);
+    AlertDialog dialog=darkBuilder().setTitle(title).setView(input).setPositiveButton("Simpan",null).setNegativeButton("Batal",null).create();
+    dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+      String value=input.getText().toString().trim();
+      if("toyyib_backend".equals(key)&&!value.isEmpty()){
+        try{java.net.URI u=new java.net.URI(value);
+          if(!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||!(u.getPath().isEmpty()||"/".equals(u.getPath())))throw new Exception();
+          value="https://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort());
+        }catch(Exception ex){input.setError("Masukkan alamat HTTPS backend tanpa path.");return;}
+      }else if("toyyib_category".equals(key)&&!value.isEmpty()&&!value.matches("[A-Za-z0-9_-]{1,100}")){input.setError("Category Code tidak sah.");return;}
+      posPrefs().edit().putString(key,value).apply();dialog.dismiss();draw();
+    });});dialog.show();
+  }
+  void chooseToyyibEnvironment(){
+    if(!branchAccounts.owner())return;
+    String[] modes={"Sandbox","Production"};
+    darkBuilder().setTitle("Environment ToyyibPay").setItems(modes,(d,w)->{posPrefs().edit().putString("toyyib_environment",modes[w]).apply();draw();}).setNegativeButton("Batal",null).show();
+  }
+  void testToyyibConnection(){
+    if(!branchAccounts.owner())return;
+    String base=posPrefs().getString("toyyib_backend","").trim();
+    if(base.isEmpty()){message("Backend ToyyibPay belum disediakan. Isi Backend URL selepas server tersedia.");return;}
+    message("Menguji sambungan backend…");
+    new Thread(()->{javax.net.ssl.HttpsURLConnection c=null;String result;
+      try{java.net.URI u=new java.net.URI(base);
+        if(!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||!(u.getPath().isEmpty()||"/".equals(u.getPath())))throw new Exception();
+        c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(base.replaceAll("/+$","")+"/health").openConnection();
+        c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setRequestMethod("GET");
+        int code=c.getResponseCode();
+        result=code==200?"Backend boleh dicapai. Pengaktifan DuitNow dan QR Auto belum disahkan.":"Backend belum sedia (HTTP "+code+").";
+      }catch(Exception e){result="Sambungan backend gagal. Semak URL dan internet.";}finally{if(c!=null)c.disconnect();}
+      final String feedback=result;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())darkBuilder().setTitle("Test Connection").setMessage(feedback).setPositiveButton("OK",null).show();});
+    },"toyyib-health-check").start();
+  }
+  void deleteToyyibConfig(){
+    if(!branchAccounts.owner())return;
+    darkBuilder().setTitle("Padam tetapan ToyyibPay?").setMessage("QR Manual dan data jualan kekal. Konfigurasi server tidak dipadam.").setPositiveButton("PADAM",(d,w)->{posPrefs().edit().remove("toyyib_category").remove("toyyib_environment").remove("toyyib_backend").apply();draw();}).setNegativeButton("Batal",null).show();
+  }
+  void showToyyibAuto(int due){
+    darkBuilder().setTitle("QR AUTO · TOYYIBPAY").setMessage("Jumlah: "+money(due)+"\n\nQR Auto belum aktif. Backend dan akses Dynamic DuitNow belum disahkan. Tiada bayaran dibuat. Gunakan QR Manual atau Tunai.").setPositiveButton("OK",null).show();
+  }
   void stockTile(LinearLayout row,String title,String value){LinearLayout box=col();box.setGravity(Gravity.CENTER);box.setPadding(dp(5),dp(6),dp(5),dp(6));int back="BAKI".equals(title)?0xff9fc9f5:("TERJUAL".equals(title)?0xff4caf70:0xffffd54f);box.setBackground(shape(back,9));int tileLabel=0xff5d4930;int tileValue=0xff15263a;TextView label=text(title,9,tileLabel,true);label.setGravity(Gravity.CENTER);TextView figure=text(value,17,"BAKI".equals(title)?blue:tileValue,true);figure.setGravity(Gravity.CENTER);add(box,label,-1,-2);add(box,figure,-1,-2);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(57),1);p.setMargins(dp(2),0,dp(2),0);row.addView(box,p);}
   void applyLiveStockRestock(int id,int amount){
     if(!branchAccounts.owner()||amount<=0||id<0||id>=names.length)return;
@@ -2452,14 +2480,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
   void payPendingOrder(int index){JSONArray list=entries("pending_orders");JSONObject o=list.optJSONObject(index);if(o==null||o.optBoolean("paid",false)||o.optBoolean("cancelled",false)){message("Order ini sudah dibayar, dibatalkan atau tidak dijumpai.");return;}int due=o.optInt("total");showDarkChoice("BAYAR ORDER #"+String.format(Locale.US,"%04d",o.optInt("order")),money(due),new String[]{"TUNAI","QR"},new int[]{blue,0xff203f61},which->{if(which==0)cashPaymentPending(index,due);else chooseQrPending(index,due);});}
   void cashPaymentPending(int index,int due){LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(10));box.setBackground(shape(surface,18));add(box,text("BAYARAN TUNAI",20,ink,true),-1,-2);gap(box,4);add(box,text("Jumlah",12,muted,true),-1,-2);gap(box,2);TextView dueAmount=text(money(due),30,gold,true);add(box,dueAmount,-1,-2);gap(box,12);EditText received=new EditText(this);received.setSingleLine(true);received.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);received.setHint(ui("Contoh 50.00"));styleInput(received);add(box,received,-1,-2);TextView change=text("Masukkan tunai diterima",14,muted,true);gap(box,8);add(box,change,-1,-2);AlertDialog dialog=darkBuilder().setView(box).setPositiveButton("BAYARAN DITERIMA",null).setNegativeButton("BATAL",null).create();dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button ok=dialog.getButton(AlertDialog.BUTTON_POSITIVE),back=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);ok.setTextColor(gold);back.setTextColor(muted);ok.setEnabled(false);received.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){int tendered=cashCents(received);boolean enough=tendered>=due;ok.setEnabled(enough);change.setText(enough?"BAKI  "+money(tendered-due):tendered<0?"Masukkan tunai diterima":"Kurang  "+money(due-tendered));change.setTextColor(enough?gold:muted);}public void afterTextChanged(android.text.Editable e){}});ok.setOnClickListener(x->{int tendered=cashCents(received);if(tendered<due)return;dialog.dismiss();completePendingPayment(index,"Tunai",tendered);});});dialog.show();}
   void chooseQrPending(int index,int due){
-    // QR / DuitNow defaults directly to the Owner's centrally saved TNG QR.
-    // Keep the separate supported Billplz flow available for shops using it.
-    if("Billplz".equals(posPrefs().getString("payment_provider","Static DuitNow"))){
-      showDarkChoice("PILIH PEMBAYARAN QR",money(due),
-        new String[]{"QR / DUITNOW OWNER  ·  MANUAL","BILLPLZ  ·  API BANK"},
-        new int[]{0xff203f61,blue},
-        which->{if(which==0)showTngQrPending(index,due);else showBankQrPending(index,due);});
-    }else showTngQrPending(index,due);
+    showDarkChoice("PILIH PEMBAYARAN QR",money(due),new String[]{"QR MANUAL","QR AUTO"},new int[]{0xff203f61,blue},which->{if(which==0)showTngQrPending(index,due);else showToyyibAuto(due);});
   }
   void showTngQrPending(int index,int due){
     if(!sharedPaymentQr.hasQr()){
@@ -2467,7 +2488,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     }
     LinearLayout box=col();box.setPadding(dp(18),dp(16),dp(18),dp(8));
     box.setBackground(shape(surface,18));
-    add(box,text("QR DUITNOW / TNG · "+branchAccounts.branchName(),17,ink,true),-1,-2);
+    add(box,text("QR MANUAL · "+branchAccounts.branchName(),17,ink,true),-1,-2);
     TextView dueAmount=text(money(due),30,gold,true);add(box,dueAmount,-1,-2);
     add(box,text("Pengesahan manual",12,muted,true),-1,-2);gap(box,10);
     ImageView image=new ImageView(this);
@@ -2475,13 +2496,10 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     add(box,image,-1,400);gap(box,7);
     add(box,text("Semak bayaran diterima sebelum tekan BAYARAN DITERIMA.",12,muted,false),-1,-2);
     AlertDialog dialog=darkBuilder().setView(box)
-      .setPositiveButton("BAYARAN DITERIMA",(d,w)->completePendingPayment(index,"Touch ’n Go",due))
+      .setPositiveButton("BAYARAN DITERIMA",(d,w)->completePendingPayment(index,"QR Manual",due))
       .setNegativeButton("BATAL",null).create();
     dialog.setOnShowListener(v->styleDarkDialogNow(dialog));dialog.show();
   }
-  void showBankQrPending(int index,int due){String provider=posPrefs().getString("payment_provider","Static DuitNow");if("Billplz".equals(provider)){startBillplzPending(index,due);return;}String base=posPrefs().getString("payment_base_url","").trim(),key=posPrefs().getString("payment_api_key","").trim(),merchant=posPrefs().getString("payment_merchant_id","").trim();if(base.isEmpty()||key.isEmpty()||merchant.isEmpty()){message("Bank Dynamic QR belum lengkap. Lengkapkan tetapan provider di Setting → Bank Setting.");return;}LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(10));box.setBackground(shape(surface,18));add(box,text("BANK DYNAMIC QR",20,ink,true),-1,-2);TextView dueAmount=text(money(due),30,gold,true);add(box,dueAmount,-1,-2);gap(box,10);add(box,text("Provider ini belum mempunyai create-payment sebenar dalam build ini.",13,muted,false),-1,-2);AlertDialog dialog=darkBuilder().setView(box).setPositiveButton("OK",null).create();dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);});dialog.show();}
-  void startBillplzPending(int index,int due){String collection=posPrefs().getString("payment_collection_id","").trim(),secret=posPrefs().getString("payment_secret","").trim(),callback=posPrefs().getString("payment_callback_url","").trim(),email=posPrefs().getString("payment_customer_email",posPrefs().getString("receipt_email","")).trim();if(collection.isEmpty()||secret.isEmpty()||callback.isEmpty()||email.isEmpty()){message("Billplz belum lengkap. Isi Collection ID, Secret Key, Callback URL dan Email pelanggan/kaunter di Setting → Bank Setting.");return;}if(!callback.startsWith("https://")){message("Callback URL Billplz mesti HTTPS.");return;}JSONArray pending=entries("pending_orders");JSONObject o=pending.optJSONObject(index);if(o==null){message("Order tidak dijumpai.");return;}int order=o.optInt("order");LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(10));box.setBackground(shape(surface,18));add(box,text("BILLPLZ · BANK",20,ink,true),-1,-2);add(box,text(money(due),30,gold,true),-1,-2);gap(box,8);TextView status=text("Mencipta bil Billplz…",13,muted,true);add(box,status,-1,-2);AlertDialog dialog=darkBuilder().setView(box).setNegativeButton("TUTUP",null).create();dialog.setOnShowListener(v->styleDarkDialogNow(dialog));dialog.show();new Thread(()->{try{String redirect=posPrefs().getString("payment_redirect_url","").trim();String body="collection_id="+form(collection)+"&email="+form(email)+"&name="+form("Warisan POS Customer")+"&amount="+due+"&callback_url="+form(callback)+"&description="+form("WARISAN POS Order #"+String.format(Locale.US,"%04d",order))+"&reference_1_label="+form("Order")+"&reference_1="+form(String.valueOf(order))+"&deliver=false"+(redirect.isEmpty()?"":"&redirect_url="+form(redirect));JSONObject bill=new JSONObject(httpBillplz("POST",billplzBase()+"/bills",body));String billId=bill.getString("id"),billUrl=bill.getString("url");runOnUiThread(()->{status.setText(ui("Bil siap. Selesaikan bayaran pada Billplz. Status akan disemak automatik."));try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(billUrl)));}catch(Exception e){message("Tidak dapat membuka halaman Billplz.");}});pollBillplzPending(index,due,billId,dialog,status);}catch(Exception e){runOnUiThread(()->{status.setText(ui("Gagal mencipta bil Billplz."));message("Semak Collection ID, Secret Key, Callback URL dan sambungan internet.");});}}).start();}
-  void pollBillplzPending(int index,int due,String billId,AlertDialog dialog,TextView status){for(int attempt=0;attempt<100;attempt++){try{Thread.sleep(3000);JSONObject bill=new JSONObject(httpBillplz("GET",billplzBase()+"/bills/"+form(billId),null));if(bill.optBoolean("paid",false)&&"paid".equalsIgnoreCase(bill.optString("state"))){runOnUiThread(()->{if(dialog.isShowing())dialog.dismiss();completePendingPayment(index,"Billplz / Bank",due);});return;}runOnUiThread(()->{if(dialog.isShowing())status.setText(ui("Menunggu bayaran Billplz…"));});}catch(Exception ignored){}}runOnUiThread(()->{if(dialog.isShowing())status.setText(ui("Semakan automatik tamat. Buka order ini semula untuk semak/bayar."));});}
   String paymentReceiptFor(int[] purchased,String method,int due,int order,int tendered){int[] before=qty;try{qty=Arrays.copyOf(purchased,purchased.length);return receipt(method,due,order,tendered);}finally{qty=before;}}
   void completePendingPayment(int index,String method,int tendered){
     JSONArray pending=entries("pending_orders");JSONObject order=pending.optJSONObject(index);
@@ -2537,7 +2555,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     }catch(Exception e){message("Bayaran cloud ada tetapi rekod lokal belum pulih. Hubungi Owner.");}
   }
   void pay(){if(sum()==0){Toast.makeText(this,"Tambah menu dahulu",Toast.LENGTH_SHORT).show();return;}for(int i=0;i<qty.length;i++)if(!unlimited(i)&&qty[i]>stock(i)){message("Stok "+names[i]+" tidak cukup. Semak pesanan.");draw();return;}final int due=sum();
-    darkBuilder().setTitle("Bayaran "+money(due)).setItems(new String[]{"Tunai","QR / DuitNow"},(dialog,index)->{if(index==0)cashPayment(due);else showPaymentQr(due);}).setNegativeButton("Batal",null).show();}
+    darkBuilder().setTitle("Bayaran "+money(due)).setItems(new String[]{"Tunai","QR"},(dialog,index)->{if(index==0)cashPayment(due);else showDarkChoice("PILIH PEMBAYARAN QR",money(due),new String[]{"QR MANUAL","QR AUTO"},new int[]{0xff203f61,blue},which->{if(which==0)showPaymentQr(due);else showToyyibAuto(due);});}).setNegativeButton("Batal",null).show();}
   int cashCents(EditText input){try{return new java.math.BigDecimal(input.getText().toString().trim()).movePointRight(2).intValueExact();}catch(Exception e){return -1;}}
   void cashPayment(int due){LinearLayout form=col();form.setPadding(dp(20),dp(3),dp(20),0);
     add(form,text("JUMLAH BELIAN",12,muted,true),-1,-2);gap(form,2);TextView dueAmount=text(money(due),30,blue,true);add(form,dueAmount,-1,-2);gap(form,10);
@@ -2562,8 +2580,8 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     add(box,image,-1,390);gap(box,7);
     TextView hint=text("QR rasmi Owner. Semak bayaran diterima sebelum sahkan.",12,muted,false);
     hint.setGravity(Gravity.CENTER);add(box,hint,-1,-2);
-    AlertDialog dialog=darkBuilder().setTitle("QR / DuitNow · SATAY CORNER").setView(box)
-      .setPositiveButton("Bayaran diterima",(d,w)->completePayment("QR / DuitNow",due,due))
+    AlertDialog dialog=darkBuilder().setTitle("QR MANUAL · SATAY CORNER").setView(box)
+      .setPositiveButton("Bayaran diterima",(d,w)->completePayment("QR Manual",due,due))
       .setNegativeButton("Batal",null).create();
     dialog.setOnShowListener(v->styleDarkDialogNow(dialog));dialog.show();
   }
@@ -2979,10 +2997,14 @@ if(costUnit(id)<=0){message("Tetapkan harga mentah dahulu untuk kira kerugian");
   }
   void backupPicker(boolean restore){Intent intent=new Intent(restore?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType(restore?"*/*":"application/json");if(!restore)intent.putExtra(Intent.EXTRA_TITLE,"WarisanPOS-Backup-"+date()+".json");try{startActivityForResult(intent,restore?IMPORT_BACKUP:EXPORT_BACKUP);}catch(Exception e){message("Pilihan fail tidak dapat dibuka");}}
   JSONObject backupJson()throws JSONException{return backupJsonFor(posPrefs());}
+  boolean isLegacyGatewaySetting(String key){
+    return java.util.Arrays.asList("payment_provider","payment_merchant_id","payment_api_key","payment_secret","payment_base_url","payment_collection_id","payment_callback_url","payment_redirect_url","payment_customer_email").contains(key);
+  }
   JSONObject backupJsonFor(android.content.SharedPreferences source)throws JSONException{
     JSONObject root=new JSONObject(),data=new JSONObject();
     root.put("app","my.warisan.pos");root.put("format",1);root.put("created",timestamp());
     for(Map.Entry<String,?> e:source.getAll().entrySet()){
+      if(isLegacyGatewaySetting(e.getKey()))continue;
       Object value=e.getValue();JSONObject item=new JSONObject();
       String type=value instanceof Integer?"int":value instanceof Long?"long":value instanceof Float?"float":value instanceof Boolean?"boolean":value instanceof Set?"set":"string";
       item.put("type",type);
@@ -3185,6 +3207,7 @@ if(costUnit(id)<=0){message("Tetapkan harga mentah dahulu untuk kira kerugian");
 
       while(keys.hasNext()){
         String key=keys.next();
+        if(isLegacyGatewaySetting(key))continue;
         JSONObject e=data.getJSONObject(key);
         String type=e.getString("type");
         Object value=e.opt("value");

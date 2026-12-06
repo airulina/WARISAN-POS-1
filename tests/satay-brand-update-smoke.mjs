@@ -5,9 +5,17 @@ const root='app/src/main/java/my/warisan/pos/';
 const main=read(root+'MainActivity.java'), update=read(root+'SatayAppUpdate.java'), gradle=read('app/build.gradle'), manifest=read('app/src/main/AndroidManifest.xml');
 assert.match(manifest,/android:label="Satay Corner"/);
 assert.match(gradle,/applicationId 'my\.warisan\.pos'/);
-assert.match(gradle,/versionCode 59/);
+assert.match(gradle,/versionCode 60/);
 assert.match(main,/SATAY CORNER/);
 assert.match(main,/SatayAppUpdate\.check\(this\)/);
 assert.match(update,/releases\/latest/);
 assert.ok(existsSync('app/src/main/res/drawable-nodpi/warisan_logo.jpg'));
 console.log('PASS: brand and update wiring');
+
+assert.match(main,/ownerTile\(payment,"ToyyibPay Setting"/);
+assert.match(main,/new String\[\]\{"QR MANUAL","QR AUTO"\}/);
+assert.match(main,/void showToyyibAuto\(int due\)/);
+assert.doesNotMatch(main,/void startBillplzPending|void editPaymentProvider|void httpBillplz/);
+assert.match(main,/QR Auto belum aktif/);
+assert.match(main,/isLegacyGatewaySetting\(e\.getKey\(\)\)/);
+console.log('PASS: QR Manual and ToyyibPay settings; Auto disabled pending verified backend');
