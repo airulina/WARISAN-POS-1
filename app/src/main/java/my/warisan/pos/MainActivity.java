@@ -1321,12 +1321,13 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       if(!branchAccounts.owner()){message("Tetapan ToyyibPay hanya untuk Owner.");activePage=4;draw();return;}
       heading("TOYYIBPAY SETTING","QR Auto sahaja. QR Manual tidak memerlukan akaun ToyyibPay.");
       action("‹  Kembali ke Setting",()->{activePage=4;draw();});
-      add(body,text("QR AUTO · BELUM AKTIF",16,gold,true),-1,-2);gap(body,8);
-      add(body,text("Provider: ToyyibPay · DuitNow Dynamic QR",13,ink,true),-1,-2);gap(body,8);
-      action("Category Code · "+(posPrefs().getString("toyyib_category","").isEmpty()?"Belum diisi":posPrefs().getString("toyyib_category","")),()->editToyyibSetting("toyyib_category","Category Code","Category Code ToyyibPay"));
-      action("Environment · "+posPrefs().getString("toyyib_environment","Sandbox"),()->chooseToyyibEnvironment());
-      action("Backend URL · "+(posPrefs().getString("toyyib_backend","").isEmpty()?"Belum diisi":"Disimpan"),()->editToyyibSetting("toyyib_backend","Backend URL (HTTPS)","https://backend.example.com"));
-      add(body,text("User Secret Key disimpan di server sahaja, bukan dalam telefon. QR Auto belum boleh menerima bayaran sehingga backend dan akses Dynamic QR disahkan.",12,muted,false),-1,-2);gap(body,8);
+      JSONObject cfg=toyyibConfig();
+      add(body,text("QR AUTO · PERLU AKSES POS",16,gold,true),-1,-2);gap(body,8);
+      add(body,text("Provider: ToyyibPay · DuitNow QR",13,ink,true),-1,-2);gap(body,8);
+      action("User Secret Key · "+(cfg.optString("secret").isEmpty()?"Belum diisi":"Disimpan ••••••••"),()->editToyyibSetting("secret","User Secret Key","User Secret Key ToyyibPay"));
+      action("Category Code · "+(cfg.optString("category").isEmpty()?"Belum diisi":cfg.optString("category")),()->editToyyibSetting("category","Category Code","Category Code ToyyibPay"));
+      action("Environment · "+cfg.optString("environment","Sandbox"),()->chooseToyyibEnvironment());
+      add(body,text("Maklumat disulitkan pada telefon ini sahaja. Tidak disalin ke backup atau Firebase. Uji sambungan untuk semak akaun dan kategori. QR Auto memerlukan API Dynamic QR POS yang disahkan.",12,muted,false),-1,-2);gap(body,8);
       action("Test Connection",()->testToyyibConnection());
       action("Buka dashboard ToyyibPay",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://toyyibpay.com")));}catch(Exception e){message("Pelayar tidak tersedia.");}});
       action("Padam tetapan ToyyibPay",()->deleteToyyibConfig());
@@ -2020,48 +2021,135 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     AlertDialog dialog=darkBuilder().setView(box).setPositiveButton("OK",null).create();
     dialog.setOnShowListener(v->styleDarkDialogNow(dialog));dialog.show();
   }
+  // Device-only credentials, scoped to the authenticated owner and branch.
+  // Never store in POS preferences, exports, Firebase or Android backup.
+  private String toyyibScope(){
+    if(branchAccounts==null||!branchAccounts.owner()||firebaseAuth==null)return "";
+    FirebaseUser u=firebaseAuth.getCurrentUser();
+    if(u==null||!u.getUid().equals(branchAccounts.ownerUid())||branchAccounts.branchId().isEmpty())return "";
+    try{
+      byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest((u.getUid()+":"+branchAccounts.branchId()).getBytes(StandardCharsets.UTF_8));
+      return android.util.Base64.encodeToString(hash,android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP|android.util.Base64.NO_PADDING);
+    }catch(Exception e){return "";}
+  }
+  private android.util.AtomicFile toyyibFile(String scope){
+    return new android.util.AtomicFile(new java.io.File(getNoBackupFilesDir(),"toyyib_"+scope+".enc"));
+  }
+  private javax.crypto.SecretKey toyyibKey(String scope,boolean create)throws Exception{
+    java.security.KeyStore ks=java.security.KeyStore.getInstance("AndroidKeyStore");ks.load(null);
+    String alias="satay.toyyib."+scope;
+    if(!ks.containsAlias(alias)){
+      if(!create)throw new java.security.KeyStoreException("Missing key");
+      javax.crypto.KeyGenerator kg=javax.crypto.KeyGenerator.getInstance("AES","AndroidKeyStore");
+      kg.init(new android.security.keystore.KeyGenParameterSpec.Builder(alias,
+        android.security.keystore.KeyProperties.PURPOSE_ENCRYPT|android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+        .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setKeySize(256).build());
+      return kg.generateKey();
+    }
+    return (javax.crypto.SecretKey)ks.getKey(alias,null);
+  }
+  private JSONObject readToyyibConfig(String scope)throws Exception{
+    if(scope.isEmpty())throw new SecurityException();
+    android.util.AtomicFile file=toyyibFile(scope);
+    if(!file.getBaseFile().exists()&&!new java.io.File(file.getBaseFile().getPath()+".bak").exists())return new JSONObject();
+    byte[] all=file.readFully();if(all.length<29||all.length>16384)throw new IOException();
+    javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+    cipher.init(javax.crypto.Cipher.DECRYPT_MODE,toyyibKey(scope,false),new javax.crypto.spec.GCMParameterSpec(128,java.util.Arrays.copyOfRange(all,0,12)));
+    cipher.updateAAD(scope.getBytes(StandardCharsets.UTF_8));
+    return new JSONObject(new String(cipher.doFinal(java.util.Arrays.copyOfRange(all,12,all.length)),StandardCharsets.UTF_8));
+  }
+  private JSONObject toyyibConfig(){
+    try{return readToyyibConfig(toyyibScope());}catch(Exception e){return new JSONObject();}
+  }
+  private void saveToyyibConfig(String scope,JSONObject cfg)throws Exception{
+    if(scope.isEmpty()||!scope.equals(toyyibScope()))throw new SecurityException();
+    javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+    cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,toyyibKey(scope,true));
+    cipher.updateAAD(scope.getBytes(StandardCharsets.UTF_8));
+    byte[] iv=cipher.getIV();if(iv.length!=12)throw new IOException();
+    byte[] encrypted=cipher.doFinal(cfg.toString().getBytes(StandardCharsets.UTF_8));
+    android.util.AtomicFile file=toyyibFile(scope);java.io.FileOutputStream out=null;
+    try{out=file.startWrite();out.write(iv);out.write(encrypted);file.finishWrite(out);}
+    catch(Exception e){if(out!=null)file.failWrite(out);throw e;}
+  }
   void editToyyibSetting(String key,String title,String hint){
-    if(!branchAccounts.owner())return;
-    EditText input=new EditText(this);input.setSingleLine(true);input.setHint(hint);input.setText(posPrefs().getString(key,""));styleInput(input);
+    final String scope=toyyibScope();if(scope.isEmpty())return;
+    final boolean secret="secret".equals(key);
+    EditText input=new EditText(this);input.setSingleLine(true);input.setHint(hint);styleInput(input);
+    if(secret){input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+      input.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+      if(android.os.Build.VERSION.SDK_INT>=26)input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+      input.setSaveEnabled(false);
+    }else input.setText(toyyibConfig().optString(key,""));
     AlertDialog dialog=darkBuilder().setTitle(title).setView(input).setPositiveButton("Simpan",null).setNegativeButton("Batal",null).create();
-    dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
-      String value=input.getText().toString().trim();
-      if("toyyib_backend".equals(key)&&!value.isEmpty()){
-        try{java.net.URI u=new java.net.URI(value);
-          if(!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||!(u.getPath().isEmpty()||"/".equals(u.getPath())))throw new Exception();
-          value="https://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort());
-        }catch(Exception ex){input.setError("Masukkan alamat HTTPS backend tanpa path.");return;}
-      }else if("toyyib_category".equals(key)&&!value.isEmpty()&&!value.matches("[A-Za-z0-9_-]{1,100}")){input.setError("Category Code tidak sah.");return;}
-      posPrefs().edit().putString(key,value).apply();dialog.dismiss();draw();
-    });});dialog.show();
+    dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);if(secret&&dialog.getWindow()!=null)dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+      dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+        String value=input.getText().toString().trim();
+        if(value.isEmpty()||value.length()>256||(!secret&&!value.matches("[A-Za-z0-9_-]{1,100}"))){input.setError("Maklumat tidak sah.");return;}
+        try{if(!scope.equals(toyyibScope()))throw new SecurityException();JSONObject cfg=readToyyibConfig(scope);cfg.put(key,value);saveToyyibConfig(scope,cfg);}
+        catch(Exception e){input.setError("Gagal menyimpan. Padam tetapan jika kunci telefon berubah.");return;}
+        input.setText("");dialog.dismiss();draw();
+      });});dialog.show();
   }
   void chooseToyyibEnvironment(){
-    if(!branchAccounts.owner())return;
+    final String scope=toyyibScope();if(scope.isEmpty())return;
     String[] modes={"Sandbox","Production"};
-    darkBuilder().setTitle("Environment ToyyibPay").setItems(modes,(d,w)->{posPrefs().edit().putString("toyyib_environment",modes[w]).apply();draw();}).setNegativeButton("Batal",null).show();
+    darkBuilder().setTitle("Environment ToyyibPay").setItems(modes,(d,w)->{
+      try{if(!scope.equals(toyyibScope()))return;JSONObject cfg=readToyyibConfig(scope);
+        if(!modes[w].equals(cfg.optString("environment","Sandbox"))){cfg.remove("secret");cfg.remove("category");}
+        cfg.put("environment",modes[w]);saveToyyibConfig(scope,cfg);draw();}
+      catch(Exception e){message("Tetapan gagal disimpan.");}
+    }).setNegativeButton("Batal",null).show();
+  }
+  private String toyyibPost(String environment,String endpoint,String secret,String category)throws Exception{
+    String base="Production".equals(environment)?"https://toyyibpay.com":"https://dev.toyyibpay.com";
+    javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(base+"/index.php/api/"+endpoint).openConnection();
+    try{
+      c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(12000);c.setRequestMethod("POST");c.setDoOutput(true);
+      c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");c.setRequestProperty("Accept","application/json");
+      String form="userSecretKey="+java.net.URLEncoder.encode(secret,"UTF-8");
+      if(category!=null)form+="&categoryCode="+java.net.URLEncoder.encode(category,"UTF-8");
+      byte[] bytes=form.getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(bytes.length);
+      try(OutputStream out=c.getOutputStream()){out.write(bytes);}
+      if(c.getResponseCode()!=200)throw new IOException();
+      try(InputStream in=c.getInputStream();java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+        byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(out.size()+n>65536)throw new IOException();out.write(buf,0,n);}
+        return new String(out.toByteArray(),StandardCharsets.UTF_8);
+      }
+    }finally{c.disconnect();}
   }
   void testToyyibConnection(){
-    if(!branchAccounts.owner())return;
-    String base=posPrefs().getString("toyyib_backend","").trim();
-    if(base.isEmpty()){message("Backend ToyyibPay belum disediakan. Isi Backend URL selepas server tersedia.");return;}
-    message("Menguji sambungan backend…");
-    new Thread(()->{javax.net.ssl.HttpsURLConnection c=null;String result;
-      try{java.net.URI u=new java.net.URI(base);
-        if(!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||!(u.getPath().isEmpty()||"/".equals(u.getPath())))throw new Exception();
-        c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(base.replaceAll("/+$","")+"/health").openConnection();
-        c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setRequestMethod("GET");
-        int code=c.getResponseCode();
-        result=code==200?"Backend boleh dicapai. Pengaktifan DuitNow dan QR Auto belum disahkan.":"Backend belum sedia (HTTP "+code+").";
-      }catch(Exception e){result="Sambungan backend gagal. Semak URL dan internet.";}finally{if(c!=null)c.disconnect();}
-      final String feedback=result;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())darkBuilder().setTitle("Test Connection").setMessage(feedback).setPositiveButton("OK",null).show();});
-    },"toyyib-health-check").start();
+    final String scope=toyyibScope();if(scope.isEmpty())return;
+    JSONObject cfg=toyyibConfig();String secret=cfg.optString("secret"),category=cfg.optString("category"),env=cfg.optString("environment","Sandbox");
+    if(secret.isEmpty()||category.isEmpty()){message("Masukkan User Secret Key dan Category Code dahulu.");return;}
+    message("Menguji sambungan ToyyibPay...");
+    new Thread(()->{String result;
+      try{
+        JSONObject qr=new JSONObject(toyyibPost(env,"checkDuitNowQRStatus",secret,null));
+        if(!"success".equals(qr.optString("status")))result="Secret Key tidak diterima. Semak akaun dan Environment.";
+        else{
+          JSONArray categories=new JSONArray(toyyibPost(env,"getCategoryDetails",secret,category));
+          JSONObject row=categories.optJSONObject(0);
+          if(row==null||!"1".equals(row.optString("categoryStatus")))result="Category Code tidak sah atau tidak aktif.";
+          else result="Secret Key dan kategori disahkan ("+env+"). DuitNow QR: "+(qr.optBoolean("duitnowqr_activated",false)?"Aktif":"Belum aktif")+". Penjanaan QR POS belum tersedia.";
+        }
+      }catch(Exception e){result="Sambungan atau pengesahan kategori gagal. Semak internet, Secret Key, Category Code dan Environment.";}
+      final String feedback=result;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&scope.equals(toyyibScope()))darkBuilder().setTitle("Test Connection").setMessage(feedback).setPositiveButton("OK",null).show();});
+    },"toyyib-direct-check").start();
   }
   void deleteToyyibConfig(){
-    if(!branchAccounts.owner())return;
-    darkBuilder().setTitle("Padam tetapan ToyyibPay?").setMessage("QR Manual dan data jualan kekal. Konfigurasi server tidak dipadam.").setPositiveButton("PADAM",(d,w)->{posPrefs().edit().remove("toyyib_category").remove("toyyib_environment").remove("toyyib_backend").apply();draw();}).setNegativeButton("Batal",null).show();
+    final String scope=toyyibScope();if(scope.isEmpty())return;
+    darkBuilder().setTitle("Padam tetapan ToyyibPay?").setMessage("QR Manual dan data jualan kekal.").setPositiveButton("PADAM",(d,w)->{
+      if(!scope.equals(toyyibScope()))return;
+      try{java.security.KeyStore ks=java.security.KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry("satay.toyyib."+scope);toyyibFile(scope).delete();
+        posPrefs().edit().remove("toyyib_category").remove("toyyib_environment").remove("toyyib_backend").apply();draw();}
+      catch(Exception e){message("Gagal memadam tetapan.");}
+    }).setNegativeButton("Batal",null).show();
   }
   void showToyyibAuto(int due){
-    darkBuilder().setTitle("QR AUTO · TOYYIBPAY").setMessage("Jumlah: "+money(due)+"\n\nQR Auto belum aktif. Backend dan akses Dynamic DuitNow belum disahkan. Tiada bayaran dibuat. Gunakan QR Manual atau Tunai.").setPositiveButton("OK",null).show();
+    darkBuilder().setTitle("QR AUTO · TOYYIBPAY").setMessage("Jumlah: "+money(due)+"\n\nTetapan API tersedia, tetapi penjanaan Dynamic QR POS belum disahkan. Tiada bayaran dibuat. Gunakan QR Manual atau Tunai.").setPositiveButton("OK",null).show();
   }
   void stockTile(LinearLayout row,String title,String value){LinearLayout box=col();box.setGravity(Gravity.CENTER);box.setPadding(dp(5),dp(6),dp(5),dp(6));int back="BAKI".equals(title)?0xff9fc9f5:("TERJUAL".equals(title)?0xff4caf70:0xffffd54f);box.setBackground(shape(back,9));int tileLabel=0xff5d4930;int tileValue=0xff15263a;TextView label=text(title,9,tileLabel,true);label.setGravity(Gravity.CENTER);TextView figure=text(value,17,"BAKI".equals(title)?blue:tileValue,true);figure.setGravity(Gravity.CENTER);add(box,label,-1,-2);add(box,figure,-1,-2);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(57),1);p.setMargins(dp(2),0,dp(2),0);row.addView(box,p);}
   void applyLiveStockRestock(int id,int amount){
