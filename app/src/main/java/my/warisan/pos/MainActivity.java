@@ -2113,30 +2113,63 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
       if(category!=null)form+="&categoryCode="+java.net.URLEncoder.encode(category,"UTF-8");
       byte[] bytes=form.getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(bytes.length);
       try(OutputStream out=c.getOutputStream()){out.write(bytes);}
-      if(c.getResponseCode()!=200)throw new IOException();
+      int http=c.getResponseCode();if(http!=200)throw new IOException("HTTP "+http);
       try(InputStream in=c.getInputStream();java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
         byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(out.size()+n>65536)throw new IOException();out.write(buf,0,n);}
         return new String(out.toByteArray(),StandardCharsets.UTF_8);
       }
     }finally{c.disconnect();}
   }
+  private String toyyibFailure(Exception e){
+    if(e instanceof java.net.SocketTimeoutException)return "Masa sambungan tamat.";
+    if(e instanceof java.net.UnknownHostException)return "DNS / internet gagal.";
+    if(e instanceof javax.net.ssl.SSLException)return "Sambungan HTTPS gagal.";
+    String m=e.getMessage();
+    if(m!=null&&m.matches("HTTP [0-9]{3}"))return m;
+    return "Respons API tidak dapat dibaca.";
+  }
+  private JSONObject toyyibResponseObject(String raw)throws JSONException{
+    String value=raw.trim();
+    if(value.startsWith("\uFEFF"))value=value.substring(1).trim();
+    Object parsed=new JSONTokener(value).nextValue();
+    if(parsed instanceof JSONObject)return (JSONObject)parsed;
+    if(parsed instanceof JSONArray)return ((JSONArray)parsed).optJSONObject(0);
+    return null;
+  }
   void testToyyibConnection(){
     final String scope=toyyibScope();if(scope.isEmpty())return;
     JSONObject cfg=toyyibConfig();String secret=cfg.optString("secret"),category=cfg.optString("category"),env=cfg.optString("environment","Sandbox");
     if(secret.isEmpty()||category.isEmpty()){message("Masukkan User Secret Key dan Category Code dahulu.");return;}
     message("Menguji sambungan ToyyibPay...");
-    new Thread(()->{String result;
+    new Thread(()->{
+      String categoryResult,qrResult;
+      // Test category independently: sandbox may not support QR status.
       try{
-        JSONObject qr=new JSONObject(toyyibPost(env,"checkDuitNowQRStatus",secret,null));
-        if(!"success".equals(qr.optString("status")))result="Secret Key tidak diterima. Semak akaun dan Environment.";
+        String raw=toyyibPost(env,"getCategoryDetails",secret,category);
+        if(raw.trim().isEmpty())categoryResult="Tiada respons kategori. Semak Secret Key, Category Code dan Environment.";
         else{
-          JSONArray categories=new JSONArray(toyyibPost(env,"getCategoryDetails",secret,category));
-          JSONObject row=categories.optJSONObject(0);
-          if(row==null||!"1".equals(row.optString("categoryStatus")))result="Category Code tidak sah atau tidak aktif.";
-          else result="Secret Key dan kategori disahkan ("+env+"). DuitNow QR: "+(qr.optBoolean("duitnowqr_activated",false)?"Aktif":"Belum aktif")+". Penjanaan QR POS belum tersedia.";
+          JSONObject row=toyyibResponseObject(raw);
+          if(row==null)categoryResult="Kategori tidak ditemui.";
+          else{
+            String name=row.optString("categoryName",row.optString("CategoryName","")).trim();
+            String status=row.optString("categoryStatus",row.optString("CategoryStatus","")).trim();
+            if(name.isEmpty())categoryResult="Kategori tidak disahkan. Semak Secret Key dan Category Code.";
+            else if("1".equals(status))categoryResult="Kategori dan Secret Key disahkan; kategori aktif.";
+            else if(status.isEmpty())categoryResult="Kategori ditemui; status aktif tidak diberikan oleh API.";
+            else categoryResult="Kategori ditemui tetapi tidak aktif.";
+          }
         }
-      }catch(Exception e){result="Sambungan atau pengesahan kategori gagal. Semak internet, Secret Key, Category Code dan Environment.";}
-      final String feedback=result;runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&scope.equals(toyyibScope()))darkBuilder().setTitle("Test Connection").setMessage(feedback).setPositiveButton("OK",null).show();});
+      }catch(Exception e){categoryResult=toyyibFailure(e);}
+      try{
+        JSONObject qr=toyyibResponseObject(toyyibPost(env,"checkDuitNowQRStatus",secret,null));
+        if(qr==null)qrResult="Tiada respons status QR.";
+        else if("error".equalsIgnoreCase(qr.optString("status")))qrResult="API menolak permintaan. Semak Secret Key dan akses QR.";
+        else if("success".equalsIgnoreCase(qr.optString("status"))&&qr.has("duitnowqr_activated"))
+          qrResult=qr.optBoolean("duitnowqr_activated",false)?"DuitNow QR aktif.":"DuitNow QR belum aktif.";
+        else qrResult="Status QR tidak dapat disahkan.";
+      }catch(Exception e){qrResult=toyyibFailure(e);}
+      final String feedback="Environment: "+env+"\n\n1. Kategori / Secret Key:\n"+categoryResult+"\n\n2. Status DuitNow QR:\n"+qrResult+"\n\nPenjanaan Dynamic QR POS belum tersedia. Tiada bayaran dibuat.";
+      runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&scope.equals(toyyibScope()))darkBuilder().setTitle("Test Connection").setMessage(feedback).setPositiveButton("OK",null).show();});
     },"toyyib-direct-check").start();
   }
   void deleteToyyibConfig(){
