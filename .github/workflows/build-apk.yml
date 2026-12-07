@@ -2,7 +2,7 @@ name: Build Satay Corner APK
 
 on:
   push:
-    branches: ["main", "ci/stock-apk-v346"]
+    branches: ["main", "ci/stock-apk-v346", "feat/satay-corner-brand-update-v3468"]
     tags: ["v*"]
   pull_request:
     branches: [main]
