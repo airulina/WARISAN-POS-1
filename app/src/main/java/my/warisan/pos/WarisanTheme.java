@@ -64,7 +64,7 @@ final class WarisanTheme {
       "#061C19","#12352D","#225345","#F0FFF8","#A9D0BF",
       "#B4E3AE","#0C765D","#FFFFFF","#08241E","#194339","#E2F7EA",false),
     new Palette("light","Clean Blue","Putih + biru moden",
-      "#EAF1F9","#FFFFFF","#DBE7F6","#1B2E49","#647895",
+      "#EAF1F9","#FFFFFF","#DBE7F6","#1B2E49","#4F6684",
       "#1D5FC0","#276ECF","#FFFFFF","#FFFFFF","#DBE7F6","#254467",true)
   };
 
@@ -74,13 +74,16 @@ final class WarisanTheme {
   }
   static Palette current(Context context){
     SharedPreferences settings=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
-    // Display preference only: activate the approved redesign once on upgrade.
+    // Use the default palette for fresh installs without overriding a saved choice.
     // All previous palettes remain selectable. No branch or transaction data is touched.
-    if(!settings.getBoolean("dark_orange_v3466",false)){
+    if(!settings.getBoolean("dark_orange_v3466",false)&&!settings.contains(KEY)){
       settings.edit().putString("previous_theme",settings.getString(KEY,"classic"))
         .putString(KEY,DEFAULT).putBoolean("dark_orange_v3466",true).commit();
     }
     return byId(settings.getString(KEY,DEFAULT));
+  }
+  static String settingsSummary(MainActivity host){
+    return current(host).name+" · "+THEMES.length+(host.english()?" themes":" tema");
   }
   private static double linear(int component){
     double v=component/255.0;
@@ -130,6 +133,12 @@ final class WarisanTheme {
     host.navOffText=p.navUnselectedText;
     host.themeLight=p.light;
   }
+  private static TextView previewText(MainActivity host,String label,int size,int foreground,
+      Palette palette,boolean bold){
+    TextView view=host.text(label,size,foreground,bold);
+    view.setTextColor(readableText(foreground,palette.background,palette.text));
+    return view;
+  }
   static void choose(MainActivity host){
     Palette selected=current(host);
     ScrollView scroll=new ScrollView(host);
@@ -137,15 +146,16 @@ final class WarisanTheme {
     list.setPadding(host.dp(14),host.dp(10),host.dp(14),host.dp(10));
     list.setBackgroundColor(host.surface);
     scroll.addView(list);
-    AlertDialog dialog=host.darkBuilder().setTitle("TEMA SATAY CORNER")
-      .setView(scroll).setNegativeButton("TUTUP",null).create();
+    boolean english=host.english();
+    AlertDialog dialog=host.darkBuilder().setTitle(english?"SATAY CORNER THEMES":"TEMA SATAY CORNER")
+      .setView(scroll).setNegativeButton(english?"CLOSE":"TUTUP",null).create();
     for(Palette p:THEMES){
+      boolean active=p.id.equals(selected.id);
       LinearLayout tile=host.row();
       tile.setGravity(Gravity.CENTER_VERTICAL);
       tile.setPadding(host.dp(11),host.dp(10),host.dp(11),host.dp(10));
       GradientDrawable tileBackground=host.shape(p.background,13);
-      tileBackground.setStroke(host.dp(p.id.equals(selected.id)?3:1),
-        p.id.equals(selected.id)?p.accent:p.cardAlt);
+      tileBackground.setStroke(host.dp(active?2:1),active?p.accent:p.cardAlt);
       tile.setBackground(tileBackground);
 
       LinearLayout preview=host.col();
@@ -169,18 +179,15 @@ final class WarisanTheme {
         swatches.addView(swatch,params);
       }
       host.add(preview,swatches,-2,-2);
-      host.add(tile,preview,-2,36);
+      host.add(tile,preview,-2,-2);
 
       LinearLayout info=host.col();
       info.setPadding(host.dp(12),0,0,0);
-      TextView name=host.text(p.name,15,p.text,true);
-      host.add(info,name,-1,-2);
-      host.add(info,host.text(p.description,11,p.subtle,false),-1,-2);
+      host.add(info,previewText(host,p.name,15,p.text,p,true),-1,-2);
+      host.add(info,previewText(host,p.description,11,p.subtle,p,false),-1,-2);
+      if(active)host.add(info,previewText(host,english?"✓ Selected":"✓ Dipilih",11,p.accent,p,true),-1,-2);
+      tile.setSelected(active);
       tile.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-      if(p.id.equals(selected.id)){
-        TextView check=host.text("✓",22,p.accent,true);
-        host.add(tile,check,-2,-2);
-      }
       host.add(list,tile,-1,-2);
       host.gap(list,8);
       tile.setOnClickListener(v->{
@@ -189,8 +196,8 @@ final class WarisanTheme {
           apply(host);
           dialog.dismiss();
           host.draw();
-          host.message("Tema ditukar kepada "+p.name+".");
-        }else host.message("Tema gagal disimpan. Cuba semula.");
+          host.message(english?"Theme changed to "+p.name+".":"Tema ditukar kepada "+p.name+".");
+        }else host.message(english?"Theme could not be saved. Try again.":"Tema gagal disimpan. Cuba semula.");
       });
     }
     host.applyDarkReportDialog(dialog);

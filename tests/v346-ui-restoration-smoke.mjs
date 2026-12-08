@@ -6,10 +6,15 @@ const owner = readFileSync('app/src/main/java/my/warisan/pos/OwnerCashflow.java'
 const branches = readFileSync('app/src/main/java/my/warisan/pos/BranchAccounts.java', 'utf8');
 const gradle = readFileSync('app/build.gradle', 'utf8');
 
-// The Owner v3.46 six-tab navigation is an explicit requirement. Only
-// visible labels have been refreshed; destinations and access stay intact.
-assert.match(main, /new String\[\]\{"MENU","ORDER","STOCK","SALE","BRANCH","SETTING"\}/);
-assert.match(main, /int\[\] pages=worker\?new int\[\]\{0,11,12,5\}:new int\[\]\{0,11,1,3,15,4\}/);
+// Stok and Cawangan now live under Owner settings. Staff destinations are unchanged.
+assert.match(main, /int\[\] pages=worker\?new int\[\]\{0,11,12,5\}:new int\[\]\{0,11,3,4\}/);
+assert.match(main, /boolean isOwnerManagementPage\(int page\)\{return page==1\|\|page==13\|\|page==15;\}/);
+assert.match(main, /page==4&&\(\(activePage>=4&&activePage<=9\)\|\|isOwnerManagementPage\(activePage\)\)/);
+assert.match(main, /if\(branchAccounts\.owner\(\)&&\(isOwnerManagementPage\(activePage\).*?\)\)\{\s*activePage=4;draw\(\);return;/);
+const settings = main.slice(main.indexOf('}else if(activePage==4){'),main.indexOf('}else if(activePage==5){'));
+assert.match(settings, /if\(!branchAccounts\.owner\(\)\)\{[\s\S]*?else\{[\s\S]*?ownerTile\(operations,"STOK"[\s\S]*?\(\)->\{activePage=1;draw\(\);\}\);/);
+assert.match(settings, /ownerTile\(operations,"BRANCH"[\s\S]*?\(\)->\{activePage=15;draw\(\);\}\);/);
+assert.match(settings, /WarisanTheme\.settingsSummary\(this\)/);
 assert.match(main, /new String\[\]\{"MENU","ORDER","SALE","SETTING"\}/);
 assert.match(main, /if\(activePage!=0\)\{drawPage\(\);addNavigation\(screen\);return;\}/);
 assert.match(main, /else if\(activePage==3&&branchAccounts\.owner\(\)\)\{\s*ownerCashflow\.drawOverview\(\)/);
@@ -36,7 +41,7 @@ assert.match(owner, /canProfit\?rm\(branchProfit\):"—"/);
 // Android may have a v3.47 preview installed. The build must update it
 // without changing the v3.46 functional baseline or the package identity.
 assert.match(gradle, /applicationId 'my\.warisan\.pos'/);
-assert.match(gradle, /versionCode (?:63|64|65|66)\b/);
-assert.match(gradle, /versionName '3\.46\.(?:12|13|14|15)'/);
+assert.match(gradle, /versionCode (?:63|64|65|66|67)\b/);
+assert.match(gradle, /versionName '3\.46\.(?:12|13|14|15|16)'/);
 
 console.log('PASS: v3.46 Owner/Staff tabs, all critical access routes and UI-only branch display');

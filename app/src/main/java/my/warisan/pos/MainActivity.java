@@ -288,6 +288,9 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       }
       if(activePage==13||activePage==20){activePage=1;draw();return;}
       if(activePage==14){activePage=5;draw();return;}
+      if(branchAccounts.owner()&&(isOwnerManagementPage(activePage)||(activePage>=6&&activePage<=9))){
+        activePage=4;draw();return;
+      }
       if(activePage!=0){activePage=0;draw();return;}
     }
     super.onBackPressed();
@@ -424,16 +427,17 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     if(count()==0){TextView empty=text("Belum ada pesanan. Pilih menu di atas.",13,muted,false);empty.setPadding(0,dp(13),0,dp(13));add(basket,empty,-1,-2);return;}
     for(int i=0;i<qty.length;i++)if(qty[i]>0){final int id=i;LinearLayout r=row();r.addView(text(names[i]+" × "+qty[i],14,ink,true),new LinearLayout.LayoutParams(0,dp(39),1));add(r,text(money(qty[i]*prices[i]),13,blue,true),-2,-2);TextView minus=chip("−",0xffc83f46,Color.WHITE);LinearLayout.LayoutParams m=params(32,30);m.leftMargin=dp(8);r.addView(minus,m);minus.setOnClickListener(v->{qty[id]--;draw();});add(basket,r,-1,-2);}
   }
+  private static boolean isOwnerManagementPage(int page){return page==1||page==13||page==15;}
   void addNavigation(LinearLayout screen){
     LinearLayout nav=row();nav.setBackgroundColor(cream);nav.setPadding(dp(7),dp(5),dp(7),dp(7));
     boolean worker=branchAccounts.staff();
-    String[] labels=worker?new String[]{"MENU","ORDER","SALE","SETTING"}:new String[]{"MENU","ORDER","STOCK","SALE","BRANCH","SETTING"};
-    int[] pages=worker?new int[]{0,11,12,5}:new int[]{0,11,1,3,15,4};
+    String[] labels=worker?new String[]{"MENU","ORDER","SALE","SETTING"}:new String[]{"MENU","ORDER","SALE","SETTING"};
+    int[] pages=worker?new int[]{0,11,12,5}:new int[]{0,11,3,4};
     for(int i=0;i<labels.length;i++){
       final int page=pages[i];
-      boolean selected=(activePage==page)||(worker&&page==5&&activePage==14)||(page==1&&activePage==13)||(page==3&&(activePage==2||activePage==16||activePage==17||activePage==18||activePage==19||activePage==21||activePage==22))||(page==4&&activePage>=4&&activePage<=9);
+      boolean selected=(activePage==page)||(worker&&page==5&&activePage==14)||(page==3&&(activePage==2||activePage==16||activePage==17||activePage==18||activePage==19||activePage==21||activePage==22))||(page==4&&((activePage>=4&&activePage<=9)||isOwnerManagementPage(activePage)));
       int background=selected?blue:surface,foreground=selected?onPrimary:muted;
-      TextView tab=text(labels[i],worker?12:10,foreground,true);
+      TextView tab=text(labels[i],12,foreground,true);
       tab.setTextColor(WarisanTheme.readableText(foreground,background,ink));
       tab.setGravity(Gravity.CENTER);
       tab.setMaxLines(2);
@@ -1186,7 +1190,15 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       if(!branchAccounts.owner()){
         heading("Setting","Tetapan utama hanya untuk Owner.");
       }else{
-        heading("TETAPAN","Urus kedai, bayaran, akaun dan pencetak.");
+        heading("TETAPAN",english()?"Manage your business and app preferences.":
+          "Urus kedai dan pilihan aplikasi.");
+        ownerSection(english()?"STORE OPERATIONS":"OPERASI KEDAI");
+        LinearLayout operations=row();
+        ownerTile(operations,"STOK",english()?"Balances, restock and giveaway":"Baki, tambah stok dan giveaway",
+          ()->{activePage=1;draw();});
+        ownerTile(operations,"BRANCH",english()?"Branches, staff and status":"Cawangan, pekerja dan status",
+          ()->{activePage=15;draw();});
+        add(body,operations,-1,-2);
         ownerSection("JENAMA & KEDAI");
         LinearLayout branding=row();
         ownerTile(branding,"Tukar Nama","Nama pada resit",
@@ -1202,7 +1214,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
         add(body,shop,-1,-2);
         ownerSection("PAPARAN & TEMA");
         LinearLayout themeControls=row();
-        ownerTile(themeControls,"Pilih Tema","5 tema · Tukar bila-bila masa",
+        ownerTile(themeControls,"Pilih Tema",WarisanTheme.settingsSummary(this),
           ()->WarisanTheme.choose(this));
         ownerTile(themeControls,"Bahasa","BM Malaysia / English",
           ()->chooseLanguage());
