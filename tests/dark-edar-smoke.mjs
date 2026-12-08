@@ -55,7 +55,7 @@ assert.match(main,/void closingHistory\(/);
 // v3.46.7: TOTAL SALE removed from MENU page; SALE page keeps it.
 assert.doesNotMatch(main,/TOTAL SALE · CAWANGAN INI/);
 assert.match(main,/salesSummary\(body,"TOTAL SALE",money\(sessionSales\(day\)\)/);
-assert.match(owner,/salesSummary\(overallCard,"TOTAL SALE"/);
+assert.match(owner,/Day total=dashboardTotal\(days\)/);
 assert.match(theme,/dark_orange_v3466/);
 assert.match(theme,/previous_theme/);
 console.log('PASS: dark display and actual EDAR classifier/supplement source fixtures; cash/QR, refunds, mirror IDs and original dates');

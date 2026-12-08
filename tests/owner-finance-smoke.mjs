@@ -12,15 +12,15 @@ assert.match(main,/if\(cents<0\)return themeLight\?0xffB42332:0xffff727B/);
 assert.match(main,/if\(cents<0\)[\s\S]*?return muted;/);
 
 // Both finance pages and closing/report cards use the same semantic profit color.
-assert.match(cash,/host\.profitColor\(localProfit\)/);
-assert.match(cash,/host\.profitColor\(monthlyLocalProfit\)/);
-assert.match(cash,/host\.profitColor\(branchLocalProfit\)/);
+assert.match(cash,/host\.profitColor\(profit\)/);
+assert.match(cash,/int localTotal=host\.saleTotalBetween\(from,to\),profit=localTotal-cost-expenses/);
+assert.match(cash,/filtered==null\|\|filtered\.id\.equals\(accounts\.branchId\(\)\)/);
 assert.match(main,/profitColor\(reportProfit\)/);
 assert.match(main,/profitColor\(profit\)/);
 
 // Product chart must count daily sold quantities, not revenue or returned orders.
 assert.match(main,/void drawProductSalesSummary\(String day\)/);
-assert.match(cash,/host\.drawProductSalesSummary\(day\)/);
+assert.match(cash,/host\.soldNetBetween\(from,to\)/);
 assert.match(main,/if\(cashDailyMode\)drawProductSalesSummary\(selectedCashDay\)/);
 assert.match(chart,/private static final int DAYS=7/);
 assert.match(chart,/receipt\.optBoolean\("refunded",false\)/);

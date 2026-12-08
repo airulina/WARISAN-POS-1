@@ -33,15 +33,15 @@ assert.match(branches, /void openStockBranch\(String id,String name\)/);
 // All shown branches are active. Closed locations survive in the existing
 // archive/monthly report, not in the Owner's live overview.
 assert.match(owner, /if\(b\.archived\)continue;/);
-assert.match(owner, /new OwnerSalesChart\(host,b\.combined\(\),host\.selectedMonth\)/);
-assert.match(owner, /details\.setOnClickListener\(v->\{/);
-assert.match(owner, /host\.salesSummary\(overallCard,"TOTAL SALE",ready\(\)\?rm\(daily\.sales\):"—"/);
-assert.match(owner, /canProfit\?rm\(branchProfit\):"—"/);
+assert.match(owner, /new SataySalesCharts\(host,dates,days\)/);
+assert.match(owner, /showSalesTransactions\(scope,from,to\)/);
+assert.match(owner, /host\.text\(rm\(total\.sales\),30,host\.ink,true\)/);
+assert.match(owner, /filtered==null\|\|filtered\.id\.equals\(accounts\.branchId\(\)\)/);
 
 // Android may have a v3.47 preview installed. The build must update it
 // without changing the v3.46 functional baseline or the package identity.
 assert.match(gradle, /applicationId 'my\.warisan\.pos'/);
-assert.match(gradle, /versionCode (?:63|64|65|66|67)\b/);
-assert.match(gradle, /versionName '3\.46\.(?:12|13|14|15|16)'/);
+assert.match(gradle, /versionCode (?:63|64|65|66|67|68)\b/);
+assert.match(gradle, /versionName '3\.46\.(?:12|13|14|15|16|17)'/);
 
 console.log('PASS: v3.46 Owner/Staff tabs, all critical access routes and UI-only branch display');

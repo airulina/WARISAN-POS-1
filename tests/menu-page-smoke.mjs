@@ -16,7 +16,7 @@ assert.match(menuPage,/Pilih menu/);
 assert.match(main,/scroll\.addView\(body\);\s*(?:\/\/[^\n]*\n\s*)?drawBrandHeader\(\);/);
 // TOTAL SALE stays on SALE page and Owner DUIT overview.
 assert.match(main,/salesSummary\(body,"TOTAL SALE",money\(sessionSales\(day\)\)/);
-assert.match(owner,/salesSummary\(overallCard,"TOTAL SALE"/);
+assert.match(owner,/Day total=dashboardTotal\(days\)/);
 
 // Add menu: dialog stays open on error, duplicate check, Live publish.
 const add=main.split('void addMenu(){')[1].split('void deleteMenu(){')[0];
@@ -42,6 +42,6 @@ assert.match(live,/padStockSlots\(readStock\(snap\),item\+1\)/);
 assert.match(live,/fitOrderSlots\(quantities,remaining.size\(\)\)/);
 assert.match(live.split('void publishMenu(){')[1].split('private ArrayList<Long> readStock')[0],/runTransaction/);
 
-assert.match(gradle,/versionCode (?:63|64|65|66|67)\b/);
-assert.match(gradle,/versionName '3\.46\.(?:12|13|14|15|16)'/);
+assert.match(gradle,/versionCode (?:63|64|65|66|67|68)\b/);
+assert.match(gradle,/versionName '3\.46\.(?:12|13|14|15|16|17)'/);
 console.log('PASS: MENU page hides TOTAL SALE; add/delete menu and Live stock slot fixes');
