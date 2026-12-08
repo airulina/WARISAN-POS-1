@@ -540,7 +540,8 @@ final class OwnerCashflow {
       TextView tab=host.chip(periods[i],i==salesWindow?host.gold:host.surfaceAlt,
         i==salesWindow?host.onPrimary:host.ink);
       tab.setGravity(Gravity.CENTER);
-      LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,host.dp(43),1);
+      tab.setMinHeight(host.dp(44));
+      LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
       if(i>0)params.leftMargin=host.dp(6);tabs.addView(tab,params);
       tab.setOnClickListener(v->{salesWindow=index;host.selectedCashDay=host.date();
         host.selectedMonth=host.selectedCashDay.substring(0,7);host.draw();});
@@ -588,7 +589,8 @@ final class OwnerCashflow {
       LinearLayout key=host.row();boolean present=false;
       for(int i=start;i<Math.min(split.length,start+2);i++)if(i<2||split[i]>0){
         TextView k=host.text("● "+methods[i],11,colors[i],true);
-        k.setPadding(0,0,host.dp(9),0);host.add(key,k,-2,-2);present=true;
+        k.setPadding(0,0,host.dp(9),0);
+        key.addView(k,new LinearLayout.LayoutParams(0,-2,1));present=true;
       }
       if(present)host.add(graph,key,-1,-2);
     }

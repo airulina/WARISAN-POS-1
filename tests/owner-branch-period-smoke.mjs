@@ -54,3 +54,9 @@ assert.match(pdf, /total\.add\(entry\.getValue\(\)\)/);
 assert.match(pdf, /sold=local\?host\.soldNetBetween\(from,to\)/);
 
 console.log('PASS: compact horizontal graph, one-tap branch report, period/date, native Back and sessions');
+
+const satayChart=readFileSync(root+"SataySalesCharts.java","utf8");
+assert.match(satayChart,/measureText\(label\)<=2\*r-dp\(16\)/);
+assert.match(satayChart,/Math.max\(300,Math.ceil\(peak\/300.0\)\*300\)/);
+assert.match(cash,/tab.setMinHeight\(host.dp\(44\)\)/);
+assert.match(cash,/key.addView\(k,new LinearLayout.LayoutParams\(0,-2,1\)\)/);

@@ -434,10 +434,12 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     for(int i=0;i<labels.length;i++){
       final int page=pages[i];
       boolean selected=(activePage==page)||(worker&&page==5&&activePage==14)||(page==3&&(activePage==2||activePage==16||activePage==17||activePage==18||activePage==19||activePage==21||activePage==22))||(page==4&&((activePage>=4&&activePage<=9)||isOwnerManagementPage(activePage)));
-      int background=selected?blue:surface,foreground=selected?onPrimary:muted;
+      int background=selected?blue:navOff,foreground=selected?onPrimary:navOffText;
       TextView tab=text(labels[i],12,foreground,true);
       tab.setTextColor(WarisanTheme.readableText(foreground,background,ink));
       tab.setGravity(Gravity.CENTER);
+      tab.setMinHeight(dp(48));
+      tab.setPadding(dp(2),dp(4),dp(2),dp(4));
       tab.setMaxLines(2);
       tab.setEllipsize(android.text.TextUtils.TruncateAt.END);
       tab.setSelected(selected);
@@ -445,7 +447,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       if(!selected)tabShape.setStroke(dp(1),surfaceAlt);
       tab.setBackground(tabShape);
       surfacePressFeedback(tab,10);
-      LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);
+      LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
       p.setMargins(dp(2),0,dp(2),0);
       nav.addView(tab,p);
       tab.setOnClickListener(v->{activePage=page;draw();});
@@ -2427,8 +2429,8 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
   int[] soldQty(){int[] sold=new int[names.length];JSONArray list=entries("stock_sales");for(int i=0;i<list.length();i++){JSONObject record=list.optJSONObject(i);if(record==null)continue;JSONArray q=record.optJSONArray("qty");if(q!=null)for(int j=0;j<sold.length;j++)sold[j]+=q.optInt(j); }return sold;}
   void styleInput(EditText field){
     if(field==null)return;
-    field.setTextColor(ink);
-    field.setHintTextColor(muted);
+    field.setTextColor(WarisanTheme.readableText(ink,surface,ink));
+    field.setHintTextColor(WarisanTheme.readableText(muted,surface,ink));
     field.setTextSize(17);
     field.setPadding(dp(4),dp(8),dp(4),dp(8));
     field.setBackgroundTintList(android.content.res.ColorStateList.valueOf(gold));
@@ -2445,15 +2447,15 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     TextView title=dialog.findViewById(titleId);
     if(title!=null){title.setTextColor(ink);title.setTextSize(21);title.setTypeface(null,Typeface.BOLD);}
     TextView message=dialog.findViewById(android.R.id.message);
-    if(message!=null){message.setTextColor(muted);message.setTextSize(15);message.setLineSpacing(0,1.08f);}
+    if(message!=null){message.setTextColor(WarisanTheme.readableText(muted,surface,ink));message.setTextSize(15);message.setLineSpacing(0,1.08f);}
     ListView list=dialog.getListView();
     if(list!=null){list.setBackgroundColor(Color.TRANSPARENT);list.setDividerHeight(0);}
     Button positive=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
     Button negative=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
     Button neutral=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-    if(positive!=null){positive.setTextColor(gold);positive.setTypeface(null,Typeface.BOLD);positive.setBackgroundColor(Color.TRANSPARENT);}
-    if(negative!=null){negative.setTextColor(muted);negative.setTypeface(null,Typeface.BOLD);negative.setBackgroundColor(Color.TRANSPARENT);}
-    if(neutral!=null){neutral.setTextColor(blue);neutral.setTypeface(null,Typeface.BOLD);neutral.setBackgroundColor(Color.TRANSPARENT);}
+    if(positive!=null){positive.setTextColor(WarisanTheme.readableText(gold,surface,ink));positive.setTypeface(null,Typeface.BOLD);positive.setBackgroundColor(Color.TRANSPARENT);surfacePressFeedback(positive,10);}
+    if(negative!=null){negative.setTextColor(WarisanTheme.readableText(muted,surface,ink));negative.setTypeface(null,Typeface.BOLD);negative.setBackgroundColor(Color.TRANSPARENT);surfacePressFeedback(negative,10);}
+    if(neutral!=null){neutral.setTextColor(WarisanTheme.readableText(blue,surface,ink));neutral.setTypeface(null,Typeface.BOLD);neutral.setBackgroundColor(Color.TRANSPARENT);surfacePressFeedback(neutral,10);}
   }
   AlertDialog.Builder darkBuilder(){
     return new AlertDialog.Builder(this,themeLight?
@@ -2821,6 +2823,24 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     for(int i=0;i<labels.length;i++){final int which=i;int background=colors!=null&&i<colors.length?colors[i]:0xff203f61;TextView choice=text(labels[i],15,Color.WHITE,true);choice.setTextColor(WarisanTheme.readableText(Color.WHITE,themeColor(background),ink));choice.setGravity(Gravity.CENTER_VERTICAL);choice.setPadding(dp(15),0,dp(15),0);choice.setBackground(shape(background,12));add(box,choice,-1,50);if(i<labels.length-1)gap(box,8);choice.setOnClickListener(v->{dialog.dismiss();onPick.accept(which);});}
     dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button b=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);if(b!=null){b.setTextColor(gold);b.setTypeface(null,Typeface.BOLD);}});dialog.show();
   }
+  private Button themedCheckoutButton(String label,boolean primary){
+    Button b=new Button(this);
+    b.setText(label);b.setAllCaps(false);b.setTextSize(14);
+    b.setTypeface(null,Typeface.BOLD);b.setSingleLine(false);
+    b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(48));
+    b.setPadding(dp(8),dp(8),dp(8),dp(8));
+    int background=primary?blue:surfaceAlt,foreground=primary?onPrimary:ink;
+    GradientDrawable normal=shape(background,10),disabled=shape(surface,10);
+    normal.setStroke(dp(1),primary?background:gold);
+    disabled.setStroke(dp(1),surfaceAlt);
+    int[] disabledState={-android.R.attr.state_enabled};
+    android.graphics.drawable.StateListDrawable fill=new android.graphics.drawable.StateListDrawable();
+    fill.addState(disabledState,disabled);fill.addState(new int[0],normal);
+    b.setTextColor(new android.content.res.ColorStateList(new int[][]{disabledState,new int[0]},new int[]{
+      WarisanTheme.readableText(muted,surface,ink),WarisanTheme.readableText(foreground,background,ink)}));
+    b.setBackgroundTintList(null);b.setStateListAnimator(null);b.setBackground(fill);
+    surfacePressFeedback(b,10);return b;
+  }
   void payPendingOrder(int index,boolean readyNow){
     JSONObject order=entries("pending_orders").optJSONObject(index);
     if(order==null||order.optBoolean("paid",false)||order.optBoolean("cancelled",false)){
@@ -2850,17 +2870,17 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     TextView error=text("",12,0xffff6b6b,false);error.setVisibility(View.GONE);add(box,error,-1,-2);
     gap(box,9);
     LinearLayout choices=row();
-    Button cash=new Button(this),qr=new Button(this);
-    cash.setText(ui("Tunai"));qr.setText("QR");
-    choices.addView(cash,new LinearLayout.LayoutParams(0,dp(52),1));
-    choices.addView(qr,new LinearLayout.LayoutParams(0,dp(52),1));
+    Button cash=themedCheckoutButton(ui("Tunai"),true),qr=themedCheckoutButton("QR",true);
+    LinearLayout.LayoutParams cashLayout=new LinearLayout.LayoutParams(0,-2,1);
+    cashLayout.setMarginEnd(dp(8));choices.addView(cash,cashLayout);
+    choices.addView(qr,new LinearLayout.LayoutParams(0,-2,1));
     add(box,choices,-1,-2);
     ArrayList<Button> platformButtons=new ArrayList<>();
     if(branchAccounts.owner()){
       gap(box,9);add(box,text("JUALAN PLATFORM",11,gold,true),-1,-2);
       for(String method:SatayDelivery.methods()){
-        Button button=new Button(this);button.setText(method);button.setAllCaps(false);
-        add(box,button,-1,48);platformButtons.add(button);
+        Button button=themedCheckoutButton(method,false);
+        add(box,button,-1,-2);gap(box,6);platformButtons.add(button);
       }
     }
     AlertDialog dialog=darkBuilder().setView(scroll).setNegativeButton("BATAL",null).create();

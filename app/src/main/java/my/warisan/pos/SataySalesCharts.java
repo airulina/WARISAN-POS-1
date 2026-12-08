@@ -48,7 +48,11 @@ final class SataySalesCharts extends View {
       float a=(float)(ring[i]*360.0/sum);p.setColor(colors[i]);
       c.drawArc(bounds,angle,a,false,p);angle+=a;
     }
-    text(c,label,x,y+dp(4),label.length()>14?9:11,host.ink,Paint.Align.CENTER);
+    // If a large amount cannot fit inside the ring, keep it on the
+    // headline above the ring rather than drawing it over the rim.
+    p.setTextSize(dp(11));
+    if(p.measureText(label)<=2*r-dp(16))
+      text(c,label,x,y+dp(4),11,host.ink,Paint.Align.CENTER);
   }
   private void bars(Canvas c){
     if(dates==null || dates.isEmpty())return;
@@ -56,7 +60,7 @@ final class SataySalesCharts extends View {
     if(right<=left||bottom<=top)return;
     long peak=0;
     for(String d:dates){OwnerCashflow.Day v=values.get(d);if(v!=null)peak=Math.max(peak,v.sales);}
-    double ceiling=Math.max(100,Math.ceil(peak/300.0)*300);
+    double ceiling=Math.max(300,Math.ceil(peak/300.0)*300);
     for(int i=0;i<=3;i++){
       float y=bottom-(bottom-top)*i/3f;
       p.setColor(host.surfaceAlt);p.setStrokeWidth(dp(1));c.drawLine(left,y,right,y,p);

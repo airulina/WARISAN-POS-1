@@ -4,7 +4,6 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -139,6 +138,18 @@ final class WarisanTheme {
     view.setTextColor(readableText(foreground,palette.background,palette.text));
     return view;
   }
+  private static String description(Palette palette,boolean english){
+    if(!english)return palette.description;
+    switch(palette.id){
+      case "orange":return "Charcoal and orange";
+      case "classic":return "Navy and gold";
+      case "black":return "Black and gold";
+      case "carbon":return "Graphite and red";
+      case "jade":return "Emerald green";
+      case "light":return "White and blue";
+      default:return palette.description;
+    }
+  }
   static void choose(MainActivity host){
     Palette selected=current(host);
     ScrollView scroll=new ScrollView(host);
@@ -184,9 +195,10 @@ final class WarisanTheme {
       LinearLayout info=host.col();
       info.setPadding(host.dp(12),0,0,0);
       host.add(info,previewText(host,p.name,15,p.text,p,true),-1,-2);
-      host.add(info,previewText(host,p.description,11,p.subtle,p,false),-1,-2);
+      host.add(info,previewText(host,description(p,english),11,p.subtle,p,false),-1,-2);
       if(active)host.add(info,previewText(host,english?"✓ Selected":"✓ Dipilih",11,p.accent,p,true),-1,-2);
       tile.setSelected(active);
+      host.surfacePressFeedback(tile,13);
       tile.addView(info,new LinearLayout.LayoutParams(0,-2,1));
       host.add(list,tile,-1,-2);
       host.gap(list,8);

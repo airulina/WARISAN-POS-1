@@ -51,3 +51,10 @@ assert.match(themeSource, /readableText\(foreground,palette\.background,palette\
 assert.match(themeSource, /host\.add\(tile,preview,-2,-2\)/);
 assert.match(themeSource, /!settings\.contains\(KEY\)/);
 console.log('PASS: all six palettes and cross-theme readability safeguards');
+assert.match(mainSource,/selected\?blue:navOff,foreground=selected\?onPrimary:navOffText/);
+assert.match(mainSource,/tab\.setMinHeight\(dp\(48\)\)/);
+assert.match(mainSource,/neutral\.setTextColor\(WarisanTheme\.readableText\(blue,surface,ink\)\)/);
+assert.match(mainSource,/themedCheckoutButton\(ui\("Tunai"\),true\)/);
+assert.match(mainSource,/themedCheckoutButton\(method,false\)/);
+assert.match(mainSource,/fill\.addState\(disabledState,disabled\)/);
+assert.match(themeSource,/description\(p,english\)/);
