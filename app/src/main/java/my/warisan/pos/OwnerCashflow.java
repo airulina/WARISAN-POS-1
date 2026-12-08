@@ -612,14 +612,6 @@ final class OwnerCashflow {
       total.transactions==0?"—":rm(Math.round(total.sales/(double)total.transactions)),host.ink,null);
     host.add(host.body,numbers,-1,-2);host.gap(host.body,13);
 
-    LinearLayout insights=salesCard();
-    host.add(insights,host.text(tr("Smart Insights · Owner","Ringkasan Pintar · Owner"),18,host.ink,true),-1,-2);
-    host.gap(insights,7);
-    host.add(insights,host.text(tr("Local sales trends and stock suggestions for ","Trend jualan tempatan dan cadangan stok untuk ")+
-      accounts.branchName(),12,host.muted,false),-1,-2);
-    host.surfacePressFeedback(insights,18);insights.setOnClickListener(v->new SatayOwnerInsightsPanel(host).show());
-    finishSalesCard(insights);
-
     LinearLayout branchesCard=salesCard();
     host.add(branchesCard,host.text(tr("Sales by branch","Jualan ikut cawangan"),18,host.ink,true),-1,-2);
     host.gap(branchesCard,9);

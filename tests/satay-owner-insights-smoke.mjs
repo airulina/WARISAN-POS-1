@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 const root='app/src/main/java/my/warisan/pos/';
 const main=readFileSync(root+'MainActivity.java','utf8');
 const owner=readFileSync(root+'OwnerCashflow.java','utf8');
-const panel=readFileSync(root+'SatayOwnerInsightsPanel.java','utf8');
+assert.equal(existsSync(root+'SatayOwnerInsightsPanel.java'),false);
 const section=(src,from,to)=>{const a=src.indexOf(from);assert.ok(a>=0,from);const b=src.indexOf(to,a+from.length);assert.ok(b>a,to);return src.slice(a,b);};
 const overview=section(owner,'  void drawOverview()','  void drawUnifiedReport()');
-assert.ok(overview.indexOf('if(!accounts.owner())')<overview.indexOf('SatayOwnerInsightsPanel'));
-assert.match(panel,/void show\(\)\{\s*if\(!host.branchAccounts.owner\(\)\)return;/);
-assert.doesNotMatch(panel,/stock_entries|https?:|Firestore/);
-assert.match(panel,/optBoolean\("refunded",false\)/);
+assert.doesNotMatch(overview,/Ringkasan Pintar|Smart Insights|SatayOwnerInsightsPanel/);
 const stock=section(main,'  int[] stockForDay','  int[] stockToday');
 assert.match(stock,/"giveaway".equals\(type\)\)giveaway\+=Math.max\(0,-\(long\)value\)/);
 assert.match(stock,/-summary\[4\]-giveaway/);
@@ -24,4 +21,4 @@ assert.match(print,/if\(branchAccounts.owner\(\)\).*giveawayCounts\(start,end\)/
 assert.match(print,/GIVEAWAY · RM0/);
 assert.match(main,/if\(branchAccounts.owner\(\)\)addGiveawaySummary\(rs,re\)/);
 assert.match(main,/int\[\] pages=worker\?new int\[\]\{0,11,12,5\}/);
-console.log('PASS: Owner-only trends and stock forecast, guarded giveaway, static inventory movement, and separate RM0 reporting.');
+console.log('PASS: Ringkasan Pintar absent, guarded giveaway, static inventory movement, and separate RM0 reporting.');

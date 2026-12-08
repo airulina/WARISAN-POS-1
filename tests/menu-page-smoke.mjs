@@ -57,6 +57,6 @@ assert.match(live,/padStockSlots\(readStock\(snap\),item\+1\)/);
 assert.match(live,/fitOrderSlots\(quantities,remaining.size\(\)\)/);
 assert.match(live.split('void publishMenu(){')[1].split('private ArrayList<Long> readStock')[0],/runTransaction/);
 
-assert.match(gradle,/versionCode (?:63|64|65|66|67|68|69|70|71|72)\b/);
-assert.match(gradle,/versionName '3\.46\.(?:12|13|14|15|16|17|18|19|20|21)'/);
+assert.match(gradle,/versionCode (?:63|64|65|66|67|68|69|70|71|72|73)\b/);
+assert.match(gradle,/versionName '3\.46\.(?:12|13|14|15|16|17|18|19|20|21|22)'/);
 console.log('PASS: MENU page hides TOTAL SALE; add/delete menu and Live stock slot fixes');
