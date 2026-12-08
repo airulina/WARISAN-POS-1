@@ -193,7 +193,7 @@ final class OwnerCashflow {
             Object amount=item.get("amount"),category=item.get("category");
             if(amount instanceof Number)
               report.append("  ").append(category==null?"Belanja":category)
-                .append(": ").append(rm(((Number)amount).longValue())).append("\n");
+                .append(": ").append(MainActivity.isClosingRent(String.valueOf(category))?"− ":"").append(rm(((Number)amount).longValue())).append("\n");
           }
           String note=doc.getString("closingRemark");
           if(note!=null&&!note.isEmpty())report.append("Remark: ").append(note).append("\n");
@@ -204,7 +204,7 @@ final class OwnerCashflow {
         if(records==0)report.append("Tiada sesi Closing Cloud untuk tempoh ini.");
         else report.append("JUMLAH DUIT KELUAR DIREKOD: ").append(rm(allExpenses));
         host.darkBuilder().setTitle("REKOD CLOSING · "+records)
-          .setMessage(report.toString()).setPositiveButton("TUTUP",null).show();
+          .setMessage(host.markClosingRent(report.toString())).setPositiveButton("TUTUP",null).show();
       }).addOnFailureListener(e->host.message("Gagal semak Closing Cloud: "+e.getMessage()));
   }
   void ensureLoaded(){
@@ -423,8 +423,7 @@ final class OwnerCashflow {
         (local?"Termasuk rekod lama daripada telefon Owner pada tarikh yang belum ada data Cloud. ":"")+
         "Rekod lama sebelum Live dipaparkan bersama transaksi Cloud tanpa mengira resit Live dua kali. "+
         "Rekod yang hanya ada pada telefon lain mungkin belum diselaraskan. "+
-        "Bayaran tanpa kaedah jelas ditunjukkan sebagai BELUM DIKELASKAN, bukan QR atau Tunai. "+
-        "Untung bersih memerlukan kos setiap branch; angka ini jualan kasar.",
+        "Bayaran tanpa kaedah jelas ditunjukkan sebagai BELUM DIKELASKAN, bukan QR atau Tunai.",
         11,host.muted,false),-1,-2);
     }
   }
@@ -603,17 +602,6 @@ final class OwnerCashflow {
       if(!hasItems){host.gap(items,8);host.add(items,host.text(tr("No items sold in this period","Tiada barang terjual dalam tempoh ini"),12,host.muted,false),-1,-2);}
       finishSalesCard(items);
 
-      int cost=host.productCostBetween(from,to),expenses=0;
-      for(String date:dates)expenses+=host.operatingExpenseTotal(date,true);
-      int localTotal=host.saleTotalBetween(from,to),profit=localTotal-cost-expenses;
-      LinearLayout earnings=salesCard();
-      host.add(earnings,host.text(tr("Local profit estimate","Anggaran untung tempatan"),18,host.ink,true),-1,-2);
-      host.gap(earnings,6);
-      host.add(earnings,host.text(rm(profit),24,host.profitColor(profit),true),-1,-2);
-      host.gap(earnings,6);
-      host.add(earnings,host.text(tr("Local sales ","Jualan tempatan ")+rm(localTotal)+
-        tr(" · Recorded costs "," · Kos direkod ")+rm((long)cost+expenses),12,host.muted,false),-1,-2);
-      finishSalesCard(earnings);
     }
     host.action(tr("View details  ›","Lihat Butiran  ›"),()->showSalesTransactions(scope,from,to));
     host.action(tr("Opening / Closing · ","Buka / Tutup sesi · ")+accounts.branchName(),()->{
@@ -622,8 +610,6 @@ final class OwnerCashflow {
     host.action(tr("Full monthly report  ›","Laporan bulanan penuh  ›"),()->{
       host.cashDailyMode=false;host.activePage=21;host.draw();
     });
-    host.action(tr("Supplier payments","Bayaran pembekal"),()->host.supplierHub());
-    host.action(tr("Supplier payment history","Sejarah bayaran pembekal"),()->host.supplierAllHistory());
     dataMessage();
   }
   private static final class SalesReceipt {
@@ -908,36 +894,11 @@ final class OwnerCashflow {
     host.add(host.body,count,-1,-2);host.gap(host.body,10);
     host.action("📒  REKOD CLOSING & DUIT KELUAR (CLOUD)",
       ()->showCloudClosingHistory(chosen.id));
-    if(chosen.id.equals(accounts.branchId())){
-      int branchLocalProfit=host.cashDailyMode?
-        host.businessProfit(host.selectedCashDay,true):
-        host.businessProfit(host.selectedMonth,false);
-      LinearLayout profitBox=host.row();
-      host.metric(profitBox,host.cashDailyMode?
-          "UNTUNG HARIAN POS TEMPATAN":"UNTUNG BULANAN POS TEMPATAN",
-        rm(branchLocalProfit),host.profitColor(branchLocalProfit),null);
-      host.add(host.body,profitBox,-1,-2);host.gap(host.body,6);
-      host.add(host.body,host.text(host.english()?
-          "Costs and profits come only from records on the active branch's phone. "+
-          "Cloud sales not saved locally are excluded from this profit.":
-          "Kos dan keuntungan hanya berdasarkan rekod pada telefon cawangan aktif. "+
-          "Jualan awan yang belum disimpan secara tempatan tidak termasuk dalam keuntungan ini.",
-        11,host.muted,false),-1,-2);
-      host.gap(host.body,8);
-    }else{
-      host.add(host.body,host.text(host.english()?
-          "Profit for this branch is unavailable because its business costs "+
-          "have not been synchronized from the branch's phone.":
-          "Keuntungan cawangan ini belum tersedia kerana kos perniagaannya "+
-          "belum diselaraskan daripada telefon cawangan tersebut.",
-        11,host.muted,false),-1,-2);
-      host.gap(host.body,8);
-    }
     host.add(host.body,host.text(host.english()?
-        "Tap TOTAL SALES above to view sales, QR payments, costs and "+
+        "Tap TOTAL SALES above to view sales, QR payments and "+
         "local history for this branch.":
         "Tekan JUMLAH JUALAN di atas untuk melihat laporan jualan, bayaran QR, "+
-        "kos dan sejarah tempatan cawangan ini.",12,host.muted,false),-1,-2);
+        "serta sejarah tempatan cawangan ini.",12,host.muted,false),-1,-2);
     host.gap(host.body,8);
     dataMessage();
   }
@@ -973,32 +934,6 @@ final class OwnerCashflow {
     host.add(host.body,host.text((english?"PERIOD · ":"TEMPOH · ")+
       detailPeriodLabel(),12,host.gold,true),-1,-2);
     host.gap(host.body,10);
-  }
-  private int localExpenseInPeriod(String from,String to,boolean personal){
-    if(detailPeriod==0)return personal?host.personalTotal(from,true):
-      host.operatingExpenseTotal(from,true);
-    if(detailPeriod==2){
-      String month=from.substring(0,7);
-      return personal?host.personalTotal(month,false):
-        host.operatingExpenseTotal(month,false);
-    }
-    try{
-      SimpleDateFormat iso=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
-      iso.setLenient(false);
-      Calendar cursor=Calendar.getInstance();cursor.setTime(iso.parse(from));
-      int total=0;
-      for(int i=0;i<7;i++){
-        String date=iso.format(cursor.getTime());
-        if(date.compareTo(to)>0)break;
-        total+=personal?host.personalTotal(date,true):
-          host.operatingExpenseTotal(date,true);
-        cursor.add(Calendar.DAY_OF_MONTH,1);
-      }
-      return total;
-    }catch(Exception ignored){
-      // A bad date must not silently turn unknown expenses into RM0 profit.
-      throw new IllegalArgumentException("Julat tarikh perbelanjaan tidak sah: "+from+" hingga "+to);
-    }
   }
   private void drawBranchSessionControls(BranchRow chosen){
     host.gap(host.body,14);
@@ -1036,7 +971,7 @@ final class OwnerCashflow {
     }
     final BranchRow chosen=branch;
     host.heading(chosen.name,
-      "SALE · "+chosen.status+" · Jualan, kos, graf dan sesi dalam satu halaman.");
+      "SALE · "+chosen.status+" · Jualan, graf dan sesi dalam satu halaman.");
     drawDetailPeriodControls();
     // Session actions must remain accessible while sales reports refresh,
     // including when Firestore is slow or temporarily unavailable.
@@ -1080,43 +1015,6 @@ final class OwnerCashflow {
     host.action("🧾  REKOD RESIT QR / TNG / DUITNOW",
       ()->showQrHistory(chosen,start(),end()));
     host.gap(host.body,12);
-    host.add(host.body,host.text("KOS & UNTUNG · REKOD TEMPATAN",13,host.gold,true),-1,-2);
-    host.gap(host.body,7);
-    if(chosen.id.equals(accounts.branchId())){
-      // Only this branch's locally stored receipts/costs are visible.
-      // Cloud sales from other phones must never be labelled local profit.
-      String first=start(),last=end();
-      int localSales=host.saleTotalBetween(first,last);
-      int cost=host.productCostBetween(first,last);
-      int operations=localExpenseInPeriod(first,last,false);
-      int branchLocalProfit=localSales-cost-operations;
-      int personal=localExpenseInPeriod(first,last,true);
-      LinearLayout local=host.row();
-      host.metric(local,"JUALAN POS TEMPATAN",rm(localSales),host.blue,null);
-      host.metric(local,"KOS PRODUK",rm(cost),host.ink,null);
-      host.add(host.body,local,-1,-2);host.gap(host.body,8);
-      LinearLayout expenses=host.row();
-      host.metric(expenses,"BELANJA OPERASI",rm(operations),host.ink,null);
-      host.metric(expenses,"UNTUNG POS TEMPATAN",rm(branchLocalProfit),
-        host.profitColor(branchLocalProfit),null);
-      host.add(host.body,expenses,-1,-2);host.gap(host.body,8);
-      host.add(host.body,host.text("Pengeluaran peribadi tempoh ini: "+rm(personal)+
-        "  ·  Baki pembekal semasa: "+rm(host.supplierDue()),12,host.muted,false),-1,-2);
-      host.gap(host.body,6);
-      host.add(host.body,host.text(host.english()?
-        "These costs and profits use only the active branch's local POS "+
-        "records, not overall cloud profit.":
-        "Kos dan keuntungan di sini hanya berdasarkan rekod POS tempatan "+
-        "cawangan aktif, bukan keuntungan keseluruhan awan.",11,host.muted,false),-1,-2);
-    }else{
-      host.add(host.body,host.text(host.english()?
-        "Cloud sales are available for this branch, but local costs and "+
-        "profit have not been synchronized from its phone. Costs are hidden "+
-        "to avoid incorrectly displaying RM0.":
-        "Jualan awan cawangan ini tersedia, tetapi kos dan keuntungan tempatan "+
-        "belum diselaraskan daripada telefon cawangan. Nilai kos disembunyikan "+
-        "supaya tidak tersalah dipaparkan sebagai RM0.",12,host.muted,false),-1,-2);
-    }
     if(chosen.id.equals(accounts.branchId())){
       host.gap(host.body,10);
       host.add(host.body,host.text("ITEM TERJUAL · REKOD TEMPATAN",12,host.gold,true),-1,-2);
@@ -1157,7 +1055,7 @@ final class OwnerCashflow {
       }
       host.add(host.body,host.text(
         "Ini sejarah duit keluar (termasuk pembekal/peribadi). "+
-        "Ia bukan jumlah tambahan untuk ditolak sekali lagi daripada untung POS.",
+        "Rekod ini berasingan daripada jumlah jualan.",
         11,host.muted,false),-1,-2);
     }
     host.gap(host.body,13);
@@ -1210,20 +1108,8 @@ final class OwnerCashflow {
         .append(d.hasLocalSupplement?"+Lama":"")
         .append("\n");
     }
-    if(row.id.equals(accounts.branchId())){
-      String begin=host.selectedMonth+"-01",finish=host.selectedMonth+"-31";
-      b.append("-------------------------------\n")
-        .append("KOS & UNTUNG POS TEMPATAN SAHAJA\n")
-        .append("Jualan tempatan: ").append(rm(host.saleTotalBetween(begin,finish))).append("\n")
-        .append("Kos produk: ").append(rm(host.productCostBetween(begin,finish))).append("\n")
-        .append("Kos operasi: ").append(rm(host.operatingExpenseTotal(host.selectedMonth,false))).append("\n")
-        .append("Untung tempatan: ").append(rm(host.businessProfit(host.selectedMonth,false))).append("\n");
-    }else{
-      b.append("Kos branch lain belum diselaraskan.\n");
-    }
     b.append("-------------------------------\n")
-      .append("Data lama pada telefon lain mungkin belum sync.\n")
-      .append("Untung POS tempatan tidak termasuk semua jualan Cloud.\n");
+      .append("Data lama pada telefon lain mungkin belum sync.\n");
     return b.toString();
   }
   static final class QrReceipt {

@@ -287,6 +287,10 @@ final class LiveBranchStore {
       int amount=remote.getLong("total")==null?0:remote.getLong("total").intValue();
       sale.put("time",stamp);sale.put("businessDay",day);
       sale.put("order",0);sale.put("qty",q);sale.put("total",amount);
+      SatayCheckoutDiscount quote=SatayCheckoutDiscount.settled(remote.getLong("total"),remote.getLong("discountCents"));
+      if(quote!=null&&quote.discountCents>0){
+        sale.put("originalTotal",quote.originalCents);sale.put("discountCents",quote.discountCents);
+      }
       sale.put("paid",true);sale.put("method",remote.getString("method"));
       sale.put("refunded","REFUNDED".equals(status));sale.put("costTotal",cost);
       sale.put("liveOrderId",id);sale.put("cloudSynced",true);
@@ -340,6 +344,7 @@ final class LiveBranchStore {
       }).addOnFailureListener(e->host.message("Semak pending cloud gagal: "+e.getMessage()));
   }
   void reconcileLocalPending(){
+    android.content.SharedPreferences scope=host.posPrefs();
     JSONArray local=host.entries("pending_orders");
     for(int i=0;i<local.length();i++){
       JSONObject o=local.optJSONObject(i);
@@ -348,10 +353,12 @@ final class LiveBranchStore {
       if(cloudId.isEmpty())continue;
       final int index=i;
       orders(cloudId).get().addOnSuccessListener(doc->{
-        if(!doc.exists()||doc.getMetadata().isFromCache())return;
+        if(scope!=host.posPrefs()||!doc.exists()||doc.getMetadata().isFromCache())return;
+        JSONObject current=host.entries("pending_orders").optJSONObject(index);
+        if(current==null||!cloudId.equals(current.optString("liveId","")))return;
         String state=doc.getString("status");
         if("PAID".equals(state)){
-          host.restoreCloudPaymentLocal(index,doc.getString("method"));
+          host.restoreCloudPaymentLocal(index,cloudId,doc.getString("method"),doc.getLong("total"),doc.getLong("discountCents"));
         }else if("CANCELLED".equals(state))host.cancelPendingLocally(index);
       });
     }
@@ -411,6 +418,67 @@ final class LiveBranchStore {
       tx.update(ref,update);return null;
     }).addOnSuccessListener(v->host.message("Menu Live dikemas kini."))
       .addOnFailureListener(e->host.message("Menu Live gagal: "+e.getMessage()));
+  }
+  // Publish the menu metadata and its opening balance together. Staff can
+  // never receive a newly published menu with a temporary zero balance.
+  void createMenuWithOpeningStock(int id,String title,int price,int opening,String previous,
+      String custom,Done onSuccess,Done onFailure){
+    if(!accounts.owner()||!usable()||busy){
+      host.message("Sambung Live untuk simpan menu dan stok awal.");onFailure.apply();return;
+    }
+    if(id!=host.names.length||price<=0||opening<0||opening>100000){
+      host.message("Menu atau stok awal tidak sah.");onFailure.apply();return;
+    }
+    final String ownerId=accounts.ownerUid(),branchId=accounts.branchId();
+    final String actorId=accounts.user().getUid(),version=UUID.randomUUID().toString();
+    final ArrayList<Long> localPrices=new ArrayList<>();
+    final ArrayList<Boolean> localHidden=new ArrayList<>();
+    for(int i=0;i<id;i++){
+      localPrices.add((long)host.prices[i]);localHidden.add(host.posPrefs().getBoolean("menu_hidden_"+i,false));
+    }
+    DocumentReference ref=inventory(),audit=branch().collection("stockAdjustments").document();
+    busy=true;
+    db.runTransaction(tx->{
+      DocumentSnapshot existing=tx.get(ref);
+      String cloudMenu=existing.getString("customMenu");
+      String before="[]";
+      if(cloudMenu!=null){
+        try{before=new JSONArray(cloudMenu).toString();}
+        catch(org.json.JSONException error){throw new IllegalStateException("Rekod menu Cloud tidak sah.",error);}
+      }
+      if(!previous.equals(before))throw new IllegalStateException("Menu Cloud berubah. Jangan tindih menu sedia ada.");
+      ArrayList<Long> stock=padStockSlots(readStock(existing),id+1);
+      if(stock.get(id)!=0L)throw new IllegalStateException("Slot menu sudah mengandungi stok.");
+      stock.set(id,(long)opening);
+      ArrayList<Long> prices=new ArrayList<>(localPrices);
+      ArrayList<Boolean> hidden=new ArrayList<>(localHidden);
+      Object storedPrices=existing.get("menuPrices"),storedHidden=existing.get("menuHidden");
+      if(storedPrices instanceof List){
+        List<?> values=(List<?>)storedPrices;
+        for(int i=0;i<Math.min(id,values.size());i++)if(values.get(i) instanceof Number)
+          prices.set(i,((Number)values.get(i)).longValue());
+      }
+      if(storedHidden instanceof List){
+        List<?> values=(List<?>)storedHidden;
+        for(int i=0;i<Math.min(id,values.size());i++)hidden.set(i,Boolean.TRUE.equals(values.get(i)));
+      }
+      prices.add((long)price);hidden.add(false);
+      Map<String,Object> update=new HashMap<>();
+      update.put("customMenu",custom);update.put("menuPrices",prices);update.put("menuHidden",hidden);
+      update.put("menuVersion",version);update.put("stock",stock);
+      update.put("updatedAt",FieldValue.serverTimestamp());
+      tx.update(ref,update);
+      if(opening>0){
+        Map<String,Object> record=new HashMap<>();
+        record.put("ownerUid",ownerId);record.put("branchId",branchId);record.put("actorUid",actorId);
+        record.put("item",id);record.put("name","STOK AWAL · "+title);record.put("before",0L);
+        record.put("after",(long)opening);record.put("difference",(long)opening);
+        record.put("type","OWNER_CORRECTION");record.put("createdAt",FieldValue.serverTimestamp());
+        tx.set(audit,record);
+      }
+      return null;
+    }).addOnSuccessListener(v->{busy=false;onSuccess.apply();})
+      .addOnFailureListener(e->{busy=false;onFailure.apply();host.message("Menu Live gagal disimpan: "+e.getMessage());});
   }
   // A menu added after Live was activated has no Cloud stock slot yet; see
   // MenuRules for the zero-slot padding that keeps existing balances.
@@ -580,20 +648,25 @@ final class LiveBranchStore {
     }).addOnSuccessListener(v->{busy=false;onSuccess.apply();})
       .addOnFailureListener(e->{busy=false;host.message("Batal Live gagal: "+e.getMessage());});
   }
-  void paid(String id,String method,Done onSuccess){
+  void paid(String id,String method,SatayCheckoutDiscount quote,Done onSuccess){
     if(!usable()||busy){host.message("Live offline. Bayaran belum direkod. Jangan tekan berulang kali.");return;}
+    if(quote==null||(!"Tunai".equals(method)&&!"QR".equals(method)))return;
+    android.content.SharedPreferences scope=host.posPrefs();
     busy=true;DocumentReference ref=orders(id);
     db.runTransaction(tx->{
       DocumentSnapshot doc=tx.get(ref);
       if(!doc.exists())throw new IllegalStateException("Order Cloud tiada");
       String status=doc.getString("status");
-      if("PAID".equals(status))return null;
+      if("PAID".equals(status))return false;
       if(!"PENDING".equals(status))throw new IllegalStateException("Order bukan PENDING");
       String orderDay=doc.getString("day");
       if(orderDay==null||!orderDay.matches("\\d{4}-\\d{2}-\\d{2}"))throw new IllegalStateException("Tarikh order tidak sah");
       DocumentReference report=daily(orderDay);
       DocumentSnapshot reportData=tx.get(report);
-      long value=doc.getLong("total")==null?0:doc.getLong("total");
+      Long original=doc.getLong("total");
+      if(original==null||original!=quote.originalCents)
+        throw new IllegalStateException("Jumlah pesanan sudah berubah. Semak dahulu.");
+      long value=quote.netCents;
       Map<String,Object> totals=new HashMap<>();
       long sales=reportData.exists()&&reportData.getLong("sales")!=null?reportData.getLong("sales"):0;
       long cash=reportData.exists()&&reportData.getLong("cash")!=null?reportData.getLong("cash"):0;
@@ -605,9 +678,23 @@ final class LiveBranchStore {
       totals.put("lastPaymentId",id);
       totals.put("updatedAt",FieldValue.serverTimestamp());
       tx.set(report,totals,com.google.firebase.firestore.SetOptions.merge());
-      tx.update(ref,"status","PAID","method",method,"paidAt",FieldValue.serverTimestamp());
-      return null;
-    }).addOnSuccessListener(v->{busy=false;attachDay();onSuccess.apply();})
+      Map<String,Object> settlement=new HashMap<>();
+      settlement.put("status","PAID");settlement.put("method",method);
+      settlement.put("paidAt",FieldValue.serverTimestamp());
+      if(quote.discountCents>0){
+        settlement.put("total",value);settlement.put("originalTotal",original);
+        settlement.put("discountCents",(long)quote.discountCents);
+      }
+      tx.update(ref,settlement);
+      return true;
+    }).addOnSuccessListener(recorded->{
+      busy=false;attachDay();
+      if(Boolean.TRUE.equals(recorded))onSuccess.apply();
+      else if(scope==host.posPrefs()){
+        reconcileLocalPending();
+        host.message("Pesanan ini sudah dibayar. Rekod Live sedang disemak.");
+      }
+    })
       .addOnFailureListener(e->{busy=false;host.message("Bayaran Live gagal: "+e.getMessage());});
   }
   void addStock(int item,int count,Done onSuccess){
@@ -802,7 +889,7 @@ final class LiveBranchStore {
     EditText input=new EditText(host);host.styleInput(input);
     input.setHint(host.ui("Jumlah stok baru"));input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     host.darkBuilder().setTitle("Restock Live · "+host.names[id])
-      .setMessage("Stok akan dikemas kini secara atomik untuk semua telefon. Rekod kos pembelian disimpan di telefon Owner.")
+      .setMessage("Stok akan dikemas kini secara atomik untuk semua telefon. Jika kos sudah ditetapkan, belian stok direkod pada telefon pemilik.")
       .setView(input).setPositiveButton("TAMBAH",(d,w)->{
         try{
           int amount=Integer.parseInt(input.getText().toString().trim());

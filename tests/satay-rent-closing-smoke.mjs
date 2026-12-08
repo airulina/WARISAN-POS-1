@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const main=readFileSync('app/src/main/java/my/warisan/pos/MainActivity.java','utf8');
+const owner=readFileSync('app/src/main/java/my/warisan/pos/OwnerCashflow.java','utf8');
+const form=main.slice(main.indexOf('  void requireClosingExpenses()'),main.indexOf('  void addClosingExpenseRow('));
+assert.match(form,/POTONGAN SEWA/);
+assert.match(form,/item\.put\("category","Sewa"\);item\.put\("amount",rentCents\)/);
+assert.match(form,/if\(isClosingRent\(category\)\)throw/);
+assert.match(main,/content\.setText\(markClosingRent\(receipt\)\)/);
+assert.match(main,/saveClosingExpense\(closingCash,day,e\.optString\("category","Belanja"\)/);
+assert.match(main,/ClosingMath\.expectedCash\(opening,cash,expenses\)/);
+assert.match(main,/\.putString\("pos_closings",list\.toString\(\)\)/);
+assert.match(owner,/host\.markClosingRent\(report\.toString\(\)\)/);
+console.log('PASS: separate rent field, one expense-ledger write, red closing deduction, and unchanged closing balance math');

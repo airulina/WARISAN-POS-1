@@ -586,7 +586,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
   int[] cashTotalsDay(String day){int[] totals=new int[2];JSONArray list=entries("cash_entries");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null||legacySupplierRestock(e)||!day.equals(entryDay(e)))continue;int amount=e.optInt("amount");if(amount>=0)totals[0]+=amount;else totals[1]-=amount;}return totals;}
   int damageTotalDay(String day){int n=0;JSONArray list=entries("stock_damage");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e!=null&&!e.optBoolean("stockReset",false)&&day.equals(entryDay(e)))n+=e.optInt("cost");}return n;}
   boolean personalCash(JSONObject e){if(e==null)return false;if(e.optBoolean("personal",false))return true;String c=e.optString("category","");return e.optInt("amount",0)<0&&(c.equals("Pengeluaran Peribadi")||c.equals("Rokok · Peribadi")||c.equals("Nescafe / Minuman · Peribadi")||c.equals("Makan / Air kedai · Peribadi")||c.equals("Makan / Minum · Peribadi"));}
-  boolean stockPurchaseCash(JSONObject e){String c=e==null?"":e.optString("category","");return c.startsWith("Bayaran Pembekal · ")||c.startsWith("Restock · ")||"Sate mentah".equals(c);}
+  boolean stockPurchaseCash(JSONObject e){String c=e==null?"":e.optString("category","");return c.startsWith("Bayaran Pembekal · ")||c.startsWith("Tambah stok · ")||c.startsWith("Restock · ")||"Sate mentah".equals(c);}
   int personalTotal(String period,boolean daily){int n=0;JSONArray list=entries("cash_entries");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null||!personalCash(e))continue;boolean match=daily?period.equals(entryDay(e)):period.equals(e.optString("month"));if(match&&e.optInt("amount")<0)n-=e.optInt("amount");}return n;}
   int operatingExpenseTotal(String period,boolean daily){int n=0;JSONArray list=entries("cash_entries");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null||legacySupplierRestock(e)||personalCash(e)||stockPurchaseCash(e))continue;boolean match=daily?period.equals(entryDay(e)):period.equals(e.optString("month"));if(match&&e.optInt("amount")<0)n-=e.optInt("amount");}return n;}
   int cashCategoryTotal(String period,boolean daily,String... categories){int n=0;JSONArray list=entries("cash_entries");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null)continue;boolean match=daily?period.equals(entryDay(e)):period.equals(e.optString("month"));if(!match||e.optInt("amount",0)>=0)continue;String c=e.optString("category","");for(String wanted:categories)if(wanted.equals(c)){n-=e.optInt("amount");break;}}return n;}
@@ -605,8 +605,8 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
   void addSupplierItem(JSONArray list,int id,int units,int cost)throws Exception{
     JSONObject x=new JSONObject();x.put("item",id);x.put("name",names[id]);x.put("qty",units);x.put("unitCost",costUnit(id));x.put("pack",costPack(id));x.put("subtotal",cost);list.put(x);
   }
-  String supplierItemsText(int group){
-    JSONArray list=supplierItems(group);StringBuilder b=new StringBuilder();
+  String supplierItemsText(JSONArray list){
+    StringBuilder b=new StringBuilder();
     for(int i=0;i<list.length();i++){JSONObject x=list.optJSONObject(i);if(x==null)continue;int q=x.optInt("qty"),unit=x.optInt("unitCost"),pack=Math.max(1,x.optInt("pack",1)),sub=x.optInt("subtotal");
       if(b.length()>0)b.append("\n");b.append(x.optString("name","Item")).append(": ").append(q).append(q>0&&(x.optInt("item",-1)<3)?" cucuk":" unit").append(" × ").append(money(unit));
       if(pack>1)b.append(" / ").append(pack).append(" unit");b.append(" = ").append(money(sub));
@@ -623,20 +623,18 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     if(v.matches("\\d{4}-\\d{2}-\\d{2}")){try{return new SimpleDateFormat("dd/MM/yyyy",Locale.US).format(new SimpleDateFormat("yyyy-MM-dd",Locale.US).parse(v));}catch(Exception ignored){}}
     return v;
   }
-  String supplierReceipt(int group,int original,int deduction,int paid,String remark){return supplierReceipt(group,original,deduction,paid,remark,timestamp());}
-  String supplierReceipt(int group,int original,int deduction,int paid,String remark,String receiptTime){StringBuilder b=new StringBuilder();
+  String supplierReceipt(int original,int deduction,int paid,String remark,String receiptTime,String details){StringBuilder b=new StringBuilder();
     String shopName=posPrefs().getString("shop_name","SATAY CORNER");b.append(centerReceipt(shopName));
     String phone=posPrefs().getString("receipt_phone","");if(!phone.isEmpty())b.append(centerReceipt("Tel: "+phone));
     String email=posPrefs().getString("receipt_email","");if(!email.isEmpty())b.append(centerReceipt(email));
     b.append("--------------------------------\n").append(centerReceipt("RESIT BAYARAN PEMBEKAL"))
       .append(line("Tarikh",supplierReceiptDate(receiptTime))).append("--------------------------------\n");
-    String details=supplierItemsText(group);if(!details.isEmpty())b.append("PECAHAN STOK\n").append(details).append("\n--------------------------------\n");
+    if(!details.isEmpty())b.append("PECAHAN STOK\n").append(details).append("\n--------------------------------\n");
     b.append(line("Jumlah asal",money(original))).append(line("Jumlah tolakan",money(deduction)))
       .append("--------------------------------\n").append(line("JUMLAH DIBAYAR",money(paid)));
     if(!remark.trim().isEmpty())b.append("--------------------------------\nRemark:\n").append(remark.trim()).append("\n");
     b.append("================================\n").append(centerReceipt("TELAH DIBAYAR")).append(ownerReceipt()).append("\n");return b.toString();}
-  void showSupplierReceipt(String printed,int group,int original,int deduction,int paid,String remark){showSupplierReceipt(printed,group,original,deduction,paid,remark,timestamp());}
-  void showSupplierReceipt(String printed,int group,int original,int deduction,int paid,String remark,String receiptTime){
+  void showSupplierReceipt(String printed,int original,int deduction,int paid,String remark,String receiptTime,String details){
     // Dark rounded preview frame + white printer-style receipt with breathing room.
     LinearLayout previewFrame=col();previewFrame.setPadding(dp(12),dp(4),dp(12),dp(8));previewFrame.setBackground(shape(cream,20));
     ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setFillViewport(true);previewFrame.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
@@ -648,28 +646,13 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     String email=posPrefs().getString("receipt_email","");if(!email.isEmpty()){TextView mail=text(email,11,receiptMuted,false);mail.setGravity(Gravity.CENTER);add(sheet,mail,-1,-2);}
     receiptRule(sheet);TextView title=text("RESIT BAYARAN PEMBEKAL",14,blue,true);title.setGravity(Gravity.CENTER);add(sheet,title,-1,-2);gap(sheet,9);
     receiptRowLight(sheet,"Tarikh",supplierReceiptDate(receiptTime),false);receiptRule(sheet);
-    String details=supplierItemsText(group);if(!details.isEmpty()){TextView dl=text("PECAHAN STOK",11,receiptMuted,true);add(sheet,dl,-1,-2);gap(sheet,4);for(String lineText:details.split("\\n")){TextView dv=text(lineText,12,receiptText,false);add(sheet,dv,-1,-2);gap(sheet,3);}receiptRule(sheet);}
+    if(!details.isEmpty()){TextView dl=text("PECAHAN STOK",11,receiptMuted,true);add(sheet,dl,-1,-2);gap(sheet,4);for(String lineText:details.split("\\n")){TextView dv=text(lineText,12,receiptText,false);add(sheet,dv,-1,-2);gap(sheet,3);}receiptRule(sheet);}
     receiptRowLight(sheet,"Jumlah asal",money(original),false);gap(sheet,7);receiptRowLight(sheet,"Jumlah tolakan",money(deduction),false);receiptRule(sheet);receiptRowLight(sheet,"JUMLAH DIBAYAR",money(paid),true);
     if(!remark.trim().isEmpty()){receiptRule(sheet);TextView rl=text("REMARK",11,receiptMuted,true);add(sheet,rl,-1,-2);gap(sheet,4);TextView rv=text(remark.trim(),13,receiptText,false);add(sheet,rv,-1,-2);}
     receiptRule(sheet);TextView status=text("TELAH DIBAYAR",13,blue,true);status.setGravity(Gravity.CENTER);add(sheet,status,-1,-2);
     String owner=ownerDisplay();if(!owner.isEmpty()){gap(sheet,8);TextView owned=text("DIMILIKI OLEH : "+owner,10,receiptMuted,true);owned.setGravity(Gravity.CENTER);add(sheet,owned,-1,-2);}
     AlertDialog dialog=darkBuilder().setTitle("PREVIEW RESIT PEMBEKAL").setView(previewFrame).setPositiveButton("Cetak resit",(d,w)->print(printed)).setNeutralButton("Share",(d,w)->shareReceiptImage(sheet,"resit-pembekal")).setNegativeButton("Tutup",null).create();applyDarkReportDialog(dialog);
   }
-  void previewSupplierReceipt(){int original=17500,deduction=2500,paid=15000;String remark="Contoh remark / alasan tolakan";showSupplierReceipt(supplierReceipt(-1,original,deduction,paid,remark),-1,original,deduction,paid,remark);}
-  void paySupplier(){paySupplier(-1,"Sate");}
-  void paySupplier(int group,String label){if(!branchAccounts.owner()){message("Owner sahaja boleh bayar pembekal.");return;}int due=supplierDue(group);if(due<=0){message("Tiada bayaran pembekal "+label+" tertunggak.");return;}LinearLayout form=col();form.setPadding(dp(18),dp(5),dp(18),0);add(form,text("Jumlah perlu dibayar: "+money(due),15,ink,true),-1,-2);EditText deduction=priceField("Jumlah tolakan RM","0.00");EditText remark=new EditText(this);remark.setHint(ui("Remark / alasan tolakan"));styleInput(remark);add(form,text("Jumlah tolakan",12,muted,true),-1,-2);add(form,deduction,-1,-2);add(form,text("Remark",12,muted,true),-1,-2);add(form,remark,-1,-2);AlertDialog dialog=darkBuilder().setTitle("Telah dibayar · "+label).setView(form).setPositiveButton("CONFIRM",null).setNegativeButton("Batal",null).create();dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(x->{try{int cut=parseCents(deduction);String note=remark.getText().toString().trim();if(cut<0||cut>due){message("Jumlah tolakan tidak sah");return;}if(cut>0&&note.isEmpty()){message("Isi remark / alasan untuk jumlah tolakan");return;}int paid=due-cut;String paidAt=timestamp();JSONObject expense=new JSONObject();expense.put("time",paidAt);expense.put("businessDay",businessDay());expense.put("month",businessDay().substring(0,7));expense.put("amount",-paid);expense.put("category","Bayaran Pembekal · "+label);expense.put("note",note);expense.put("supplierOriginal",due);expense.put("supplierDeduction",cut);expense.put("supplierPaid",paid);expense.put("supplierGroup",group);expense.put("supplierLabel",label);expense.put("supplierItemsSnapshot",supplierItems(group).toString());JSONArray cash=entries("cash_entries");cash.put(expense);String key=supplierDueKey(group);String detailSnapshot=supplierItems(group).toString();posPrefs().edit().putString("supplier_receipt_snapshot_"+group,detailSnapshot).commit();String printed=supplierReceipt(group,due,cut,paid,note,paidAt);android.content.SharedPreferences.Editor editor=posPrefs().edit().putString("cash_entries",cash.toString()).putInt(key,0).remove(supplierItemsKey(group));if(!editor.commit())throw new Exception();dialog.dismiss();draw();posPrefs().edit().putString(supplierItemsKey(group),detailSnapshot).commit();showSupplierReceipt(printed,group,due,cut,paid,note,paidAt);posPrefs().edit().remove(supplierItemsKey(group)).apply();}catch(Exception e){message("Semak jumlah tolakan dan cuba lagi.");}});});dialog.show();}
-
-
-  void supplierReceiptHistory(int group,String label){
-    JSONArray cash=entries("cash_entries");ArrayList<JSONObject> records=new ArrayList<>();
-    String category="Bayaran Pembekal · "+label;
-    for(int i=cash.length()-1;i>=0;i--){JSONObject e=cash.optJSONObject(i);if(e!=null&&category.equals(e.optString("category")))records.add(e);}
-    if(records.isEmpty()){message("Belum ada sejarah bayaran pembekal "+label+".");return;}
-    String[] rows=new String[records.size()];for(int i=0;i<records.size();i++){JSONObject e=records.get(i);String t=e.optString("time","");rows[i]=(t.isEmpty()?"Tarikh tidak diketahui":t)+"   ·   "+money(e.optInt("supplierPaid",Math.abs(e.optInt("amount"))));}
-    darkBuilder().setTitle("History resit · "+label).setItems(rows,(d,which)->{try{JSONObject e=records.get(which);int original=e.optInt("supplierOriginal",Math.abs(e.optInt("amount"))),cut=e.optInt("supplierDeduction",0),paid=e.optInt("supplierPaid",Math.abs(e.optInt("amount")));String note=e.optString("note","");String snapshot=e.optString("supplierItemsSnapshot","");String key=supplierItemsKey(group);String before=posPrefs().getString(key,"[]");if(!snapshot.isEmpty())posPrefs().edit().putString(key,snapshot).commit();String receiptTime=e.optString("time","");if(receiptTime.isEmpty())receiptTime=e.optString("businessDay","");if(receiptTime.isEmpty())receiptTime=e.optString("month","");String printed=supplierReceipt(group,original,cut,paid,note,receiptTime);showSupplierReceipt(printed,group,original,cut,paid,note,receiptTime);posPrefs().edit().putString(key,before).apply();}catch(Exception ex){message("Resit lama tidak dapat dibuka.");}}).setNegativeButton("Tutup",null).show();
-  }
-  void addSupplierPaymentCard(String label,int group){int due=supplierDue(group);LinearLayout supplier=col();supplier.setPadding(dp(15),dp(13),dp(15),dp(13));supplier.setBackground(shape(surface,15));add(supplier,text("BAYARAN PEMBEKAL · "+label,11,muted,true),-1,-2);gap(supplier,7);add(supplier,text("Jumlah perlu dibayar",12,ink,true),-1,-2);add(supplier,text(money(due),23,due>0?gold:blue,true),-1,-2);gap(supplier,10);LinearLayout buttons=row();TextView paid=chip("TELAH DIBAYAR",due>0?blue:0xff526273,Color.WHITE),history=chip("HISTORY RESIT",0xff203f61,gold);paid.setGravity(Gravity.CENTER);history.setGravity(Gravity.CENTER);paid.setEnabled(due>0);paid.setAlpha(due>0?1f:.55f);buttons.addView(paid,new LinearLayout.LayoutParams(0,dp(43),1));LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,dp(43),1);hp.leftMargin=dp(7);buttons.addView(history,hp);add(supplier,buttons,-1,-2);paid.setOnClickListener(v->paySupplier(group,label));history.setOnClickListener(v->supplierReceiptHistory(group,label));add(body,supplier,-1,-2);gap(body,10);}
-
   String saleReportStart(){if(salesReportMode==0)return selectedDay;if(salesReportMode==1)return selectedMonth+"-01";return salesReportStart.isEmpty()?selectedDay:salesReportStart;}
   String saleReportEnd(){if(salesReportMode==0)return selectedDay;if(salesReportMode==1)return selectedMonth+"-31";return salesReportEnd.isEmpty()?selectedDay:salesReportEnd;}
   int saleTotalBetween(String start,String end){int total=0;JSONArray list=entries("stock_sales");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null||e.optBoolean("refunded",false))continue;String d=entryDay(e);if(d.compareTo(start)>=0&&d.compareTo(end)<=0)total+=saleTotal(e);}return total;}
@@ -759,18 +742,42 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     dlg.setOnShowListener(x->{dlg.getWindow().setBackgroundDrawable(shape(cream,16));int id=getResources().getIdentifier("alertTitle","id","android");TextView t=dlg.findViewById(id);if(t!=null)t.setTextColor(ink);dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(gold);});dlg.show();
   }
   void supplierAllHistory(){
-    JSONArray list=entries("cash_entries");java.util.ArrayList<JSONObject> records=new java.util.ArrayList<>();for(int i=list.length()-1;i>=0;i--){JSONObject e=list.optJSONObject(i);if(e!=null&&e.optString("category","").startsWith("Bayaran Pembekal · "))records.add(e);}
-    if(records.isEmpty()){message("Belum ada history bayaran pembekal.");return;}String[] rows=new String[records.size()];for(int i=0;i<records.size();i++){JSONObject e=records.get(i);String label=e.optString("supplierLabel",e.optString("category","").replace("Bayaran Pembekal · ",""));String t=e.optString("time","");rows[i]=(t.isEmpty()?"Tarikh tidak diketahui":t)+"   ·   "+label+"   ·   "+money(e.optInt("supplierPaid",Math.abs(e.optInt("amount"))));}
-    darkBuilder().setTitle("History bayaran pembekal").setItems(rows,(d,which)->{JSONObject e=records.get(which);int group=e.optInt("supplierGroup",-999);String label=e.optString("supplierLabel",e.optString("category","").replace("Bayaran Pembekal · ",""));if(group==-999){message(label+" · "+money(e.optInt("supplierPaid",Math.abs(e.optInt("amount")))));return;}try{int original=e.optInt("supplierOriginal",Math.abs(e.optInt("amount"))),cut=e.optInt("supplierDeduction",0),paid=e.optInt("supplierPaid",Math.abs(e.optInt("amount")));String note=e.optString("note","");String snapshot=e.optString("supplierItemsSnapshot","");String key=supplierItemsKey(group);String before=posPrefs().getString(key,"[]");if(!snapshot.isEmpty())posPrefs().edit().putString(key,snapshot).commit();String receiptTime=e.optString("time","");if(receiptTime.isEmpty())receiptTime=e.optString("businessDay","");if(receiptTime.isEmpty())receiptTime=e.optString("month","");String printed=supplierReceipt(group,original,cut,paid,note,receiptTime);showSupplierReceipt(printed,group,original,cut,paid,note,receiptTime);posPrefs().edit().putString(key,before).apply();}catch(Exception ex){message("Resit lama tidak dapat dibuka.");}}).setNegativeButton("Tutup",null).show();
+    if(!branchAccounts.owner())return;
+    JSONArray cash=entries("cash_entries");
+    ArrayList<JSONObject> records=new ArrayList<>();
+    ArrayList<String> rows=new ArrayList<>();
+    for(int i=cash.length()-1;i>=0;i--){
+      JSONObject record=cash.optJSONObject(i);
+      if(record==null||!record.optString("category","").startsWith("Bayaran Pembekal · "))continue;
+      records.add(record);
+      rows.add(supplierReceiptDate(record.optString("time",record.optString("businessDay","")))+
+        " · "+record.optString("supplierLabel",record.optString("category",""))+
+        " · "+money(record.optInt("supplierPaid",Math.abs(record.optInt("amount")))));
+    }
+    int oldDue=supplierDue();
+    String due=(english()?"Legacy outstanding balance: ":"Baki pembekal lama: ")+money(oldDue);
+    if(records.isEmpty())rows.add(english()?"No saved payment receipts.":"Tiada resit bayaran tersimpan.");
+    rows.add(due);
+    darkBuilder().setTitle(english()?"Supplier archive · Read only":"Arkib pembekal · Lihat sahaja")
+      .setItems(rows.toArray(new String[0]),(d,which)->{
+        if(which>=records.size()){
+          message(which==rows.size()-1?due:rows.get(which));return;
+        }
+        JSONObject e=records.get(which);
+        int amount=Math.abs(e.optInt("amount",0));
+        int original=e.optInt("supplierOriginal",amount),cut=e.optInt("supplierDeduction",0);
+        int paid=e.optInt("supplierPaid",amount);
+        String note=e.optString("note","");
+        String at=e.optString("time",e.optString("businessDay",e.optString("month","")));
+        String details="";
+        try{details=supplierItemsText(new JSONArray(e.optString("supplierItemsSnapshot","[]")));}
+        catch(Exception ignored){}
+        showSupplierReceipt(supplierReceipt(original,cut,paid,note,at,details),
+          original,cut,paid,note,at,details);
+      }).setNegativeButton(english()?"Close":"Tutup",null).show();
   }
-  void supplierHub(){
-    if(!branchAccounts.owner()){message("Bayaran pembekal hanya untuk Owner.");return;}
-    LinearLayout box=col();box.setPadding(dp(14),dp(12),dp(14),dp(12));box.setBackgroundColor(cream);ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(cream);sc.addView(box);AlertDialog dlg=new AlertDialog.Builder(this).setTitle("Bayaran Pembekal").setView(sc).setNegativeButton("Tutup",null).create();
-    int dueSate=supplierDue(-1);LinearLayout sate=col();sate.setPadding(dp(10),dp(10),dp(10),dp(10));sate.setBackground(shape(surface,11));add(sate,text("SATE",13,ink,true),-1,-2);add(sate,text("Baki perlu dibayar  "+money(dueSate),12,dueSate>0?gold:0xff46c979,true),-1,-2);LinearLayout sr=row();TextView sp=chip("TELAH DIBAYAR",blue,Color.WHITE);TextView sh=chip("HISTORY RESIT",0xff294563,Color.WHITE);sr.addView(sp,new LinearLayout.LayoutParams(0,dp(40),1));LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,dp(40),1);hp.leftMargin=dp(6);sr.addView(sh,hp);add(sate,sr,-1,-2);sp.setOnClickListener(v->{dlg.dismiss();paySupplier(-1,"Sate");});sh.setOnClickListener(v->{dlg.dismiss();supplierReceiptHistory(-1,"Sate");});add(box,sate,-1,-2);gap(box,8);
-    for(int id=3;id<names.length;id++){if(id==4||!supplierItem(id))continue;if(posPrefs().getBoolean("menu_hidden_"+id,false)&&supplierDue(id)<=0)continue;final int sid=id;int due=supplierDue(sid);LinearLayout c=col();c.setPadding(dp(10),dp(10),dp(10),dp(10));c.setBackground(shape(surface,11));add(c,text(names[sid].toUpperCase(new Locale("ms","MY")),13,ink,true),-1,-2);add(c,text("Baki perlu dibayar  "+money(due),12,due>0?gold:0xff46c979,true),-1,-2);LinearLayout rr=row();TextView p=chip("TELAH DIBAYAR",blue,Color.WHITE),h=chip("HISTORY RESIT",0xff294563,Color.WHITE);rr.addView(p,new LinearLayout.LayoutParams(0,dp(40),1));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(40),1);lp.leftMargin=dp(6);rr.addView(h,lp);add(c,rr,-1,-2);p.setOnClickListener(v->{dlg.dismiss();paySupplier(sid,names[sid]);});h.setOnClickListener(v->{dlg.dismiss();supplierReceiptHistory(sid,names[sid]);});add(box,c,-1,-2);gap(box,8);}
-    dlg.setOnShowListener(x->{dlg.getWindow().setBackgroundDrawable(shape(cream,16));int id=getResources().getIdentifier("alertTitle","id","android");TextView t=dlg.findViewById(id);if(t!=null)t.setTextColor(ink);dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(gold);});
-    dlg.show();
-  }
+  // Temporary compatibility for other report entry points; no supplier action.
+  void supplierHub(){supplierAllHistory();}
   String staffDailyReceipt(String day){
     StringBuilder report=new StringBuilder();
     report.append(centerReceipt(posPrefs().getString("shop_name","SATAY CORNER")))
@@ -828,7 +835,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       add(body,card,-1,-2);gap(body,8);
     }
     add(body,text("Jika ada stok rosak, laporkan kepada Owner melalui luar aplikasi. "+
-      "Pekerja tidak boleh restock, edit baki, rekod rosak atau bayar pembekal.",
+      "Pekerja boleh semak baki sahaja. Perubahan stok hanya untuk pemilik.",
       12,muted,false),-1,-2);
   }
   void drawLiveBranchStock(){
@@ -908,9 +915,6 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       add(item,extras,-1,-2);
       add(body,item,-1,-2);gap(body,8);
     }
-    ownerSection("PEMBEKAL · BRANCH AKTIF");
-    action("BAYARAN PEMBEKAL · "+money(supplierDue()),()->supplierHub());
-    action("HISTORY BAYARAN PEMBEKAL",()->supplierAllHistory());
     ownerSection("HISTORY & LAPORAN STOK");
     action("Tarikh rekod tempatan: "+selectedStockDay+"   ▼",()->chooseStockDay());
     action("HISTORY EDAR / BAYAR / STOK PULANG",()->distributionHistory());
@@ -1144,8 +1148,8 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       }
     }else if(activePage==2){heading("Detail Jualan","Dashboard laporan lengkap · graf, pie, produk, bayaran dan transaksi.");
       action("‹  Kembali ke DUIT",()->{activePage=3;draw();});addReportTabs();
-      String rs=saleReportStart(),re=saleReportEnd();int reportSales=saleTotalBetween(rs,re),reportItems=saleCountBetween(rs,re),reportTx=transactionCountBetween(rs,re);int reportOp=0;if(salesReportMode==1)reportOp=operatingExpenseTotal(selectedMonth,false);else if(salesReportMode==0)reportOp=operatingExpenseTotal(rs,true);else{JSONArray ce=entries("cash_entries");for(int i=0;i<ce.length();i++){JSONObject e=ce.optJSONObject(i);if(e==null||legacySupplierRestock(e)||personalCash(e)||stockPurchaseCash(e))continue;String d=entryDay(e);if(d.compareTo(rs)>=0&&d.compareTo(re)<=0&&e.optInt("amount")<0)reportOp-=e.optInt("amount");}}int reportProfit=reportSales-productCostBetween(rs,re)-reportOp;
-      LinearLayout summary=row();metric(summary,"JUMLAH JUALAN",money(reportSales),blue,null);metric(summary,"UNTUNG BERSIH",money(reportProfit),profitColor(reportProfit),null);add(body,summary,-1,-2);gap(body,7);
+      String rs=saleReportStart(),re=saleReportEnd();int reportSales=saleTotalBetween(rs,re),reportItems=saleCountBetween(rs,re),reportTx=transactionCountBetween(rs,re);
+      LinearLayout summary=row();metric(summary,"JUMLAH JUALAN",money(reportSales),blue,null);add(body,summary,-1,-2);gap(body,7);
       LinearLayout summary2=row();metric(summary2,"JUMLAH ITEM",""+reportItems,0xffb987ff,null);metric(summary2,"TRANSAKSI",""+reportTx,gold,null);add(body,summary2,-1,-2);gap(body,10);
       if(salesReportMode==0){
         int[] byHour=new int[6];String[] labels={"4pm","6pm","8pm","10pm","12am","2am"};JSONArray sales=entries("stock_sales");for(int i=0;i<sales.length();i++){JSONObject e=sales.optJSONObject(i);if(e==null||e.optBoolean("refunded",false)||!selectedDay.equals(entryDay(e)))continue;String t=e.optString("time","");int h=8;try{h=Integer.parseInt(t.substring(11,13));}catch(Exception ignored){}int shifted=h<4?h+24:h;int bucket=Math.max(0,Math.min(5,(shifted-16)/2));byHour[bucket]+=saleTotal(e);}LinearLayout c=col();c.setPadding(dp(12),dp(12),dp(12),dp(8));c.setBackground(shape(surface,14));add(c,text("GRAF JUALAN · HARIAN",13,ink,true),-1,-2);add(c,new SalesChart(byHour,labels),-1,205);add(body,c,-1,-2);gap(body,10);
@@ -1165,10 +1169,9 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       // Original detailed Warisan POS cashflow lives here; Owner overview is page 3.
       LinearLayout mode=row();TextView daily=chip("HARIAN",cashDailyMode?gold:0xff294563,cashDailyMode?0xff17202c:Color.WHITE),monthlyBtn=chip("BULANAN",!cashDailyMode?gold:0xff294563,!cashDailyMode?0xff17202c:Color.WHITE);daily.setGravity(Gravity.CENTER);monthlyBtn.setGravity(Gravity.CENTER);mode.addView(daily,new LinearLayout.LayoutParams(0,dp(42),1));LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(0,dp(42),1);mlp.leftMargin=dp(7);mode.addView(monthlyBtn,mlp);add(body,mode,-1,-2);gap(body,9);daily.setOnClickListener(v->{cashDailyMode=true;draw();});monthlyBtn.setOnClickListener(v->{cashDailyMode=false;draw();});
       if(cashDailyMode)action("Tarikh: "+selectedCashDay+"   ▼",()->chooseCashDay());else action("Bulan: "+monthLabel(selectedMonth)+"   ▼",()->chooseMonth());
-      String period=cashDailyMode?selectedCashDay:selectedMonth;String from=cashDailyMode?period:period+"-01",to=cashDailyMode?period:period+"-31";int sale=saleTotalBetween(from,to);int profit=businessProfit(period,cashDailyMode);int supplierPaid=supplierPaidTotal(period,cashDailyMode),supplierOutstanding=supplierDue(),fuel=cashCategoryTotal(period,cashDailyMode,"Minyak kereta"),rent=cashCategoryTotal(period,cashDailyMode,"Sewa");
+      String period=cashDailyMode?selectedCashDay:selectedMonth;String from=cashDailyMode?period:period+"-01",to=cashDailyMode?period:period+"-31";int sale=saleTotalBetween(from,to);int fuel=cashCategoryTotal(period,cashDailyMode,"Minyak kereta"),rent=cashCategoryTotal(period,cashDailyMode,"Sewa");
       add(body,text("OPERASI JUALAN",12,muted,true),-1,-2);gap(body,7);
       LinearLayout saleCard=row();metric(saleCard,cashDailyMode?"JUALAN HARI INI  ›":"JUALAN BULAN INI  ›",money(sale),blue,()->{selectedDay=cashDailyMode?selectedCashDay:selectedMonth+"-01";selectedMonth=selectedDay.substring(0,7);salesReportMode=cashDailyMode?0:1;activePage=2;draw();});add(body,saleCard,-1,-2);gap(body,8);
-      LinearLayout r1=row();metric(r1,"UNTUNG BERSIH JUALAN",money(profit),profitColor(profit),null);metric(r1,"BAYARAN PEMBEKAL\nPERLU DIBAYAR",money(supplierOutstanding),supplierOutstanding>0?gold:0xff46c979,null);add(body,r1,-1,-2);gap(body,8);LinearLayout supplierActions=row();TextView supplierPay=chip("PERLU DIBAYAR",supplierOutstanding>0?blue:0xff526273,Color.WHITE),supplierHistory=chip("HISTORY",0xff203f61,gold);supplierPay.setGravity(Gravity.CENTER);supplierHistory.setGravity(Gravity.CENTER);supplierPay.setEnabled(supplierOutstanding>0);supplierPay.setAlpha(supplierOutstanding>0?1f:.55f);supplierActions.addView(supplierPay,new LinearLayout.LayoutParams(0,dp(43),1));LinearLayout.LayoutParams supplierHistoryLp=new LinearLayout.LayoutParams(0,dp(43),1);supplierHistoryLp.leftMargin=dp(7);supplierActions.addView(supplierHistory,supplierHistoryLp);add(body,supplierActions,-1,-2);gap(body,8);supplierPay.setOnClickListener(v->supplierHub());supplierHistory.setOnClickListener(v->supplierAllHistory());
       LinearLayout r2=row();metric(r2,"MINYAK KERETA  ›",money(fuel),ink,()->cashExpenseHistory("Minyak Kereta","Minyak kereta"));metric(r2,"SEWA  ›",money(rent),ink,()->cashExpenseHistory("Sewa","Sewa"));add(body,r2,-1,-2);gap(body,12);
       if(cashDailyMode)drawProductSalesSummary(selectedCashDay);
       if(cashDailyMode){
@@ -1298,10 +1301,9 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     }else if(activePage==6){
       heading("Pengurusan Menu","Tambah, edit, gambar dan padam menu.");
       action("‹  Kembali ke Setting",()->{activePage=4;draw();});
-      action("+ Tambah menu & harga",()->addMenu());
+      action(english()?"+ Add menu item":"+ Tambah menu",()->addMenu());
       action("Edit harga jualan & harga mentah",()->chooseMenuPrice());
       action("Edit harga edar",()->chooseDistributionPrice());
-      // Source selection is hidden by request; existing supplier/self flags remain unchanged.
       action("Upload / tukar gambar menu",()->pickMenuImage());
       action("− Padam menu",()->deleteMenu());
     }else if(activePage==7){
@@ -1316,7 +1318,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       action("No. telefon pada resit",()->editPhone());
       action("Alamat Gmail pada resit",()->editEmail());
       action("Preview resit",()->previewTestReceipt(false));
-      action("Preview resit pembekal",()->previewSupplierReceipt());
+      action(english()?"Supplier archive · Read only":"Arkib pembekal · Lihat sahaja",()->supplierAllHistory());
       action("History Closing / Print semula",()->closingHistory());
       action("Test Print",()->previewTestReceipt(true));
     }else if(activePage==8){
@@ -1335,7 +1337,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
   String dailyClosingReceipt(String day){
     int sales=posPrefs().getInt("sales_"+day,0),orders=posPrefs().getInt("orders_"+day,0);
     int[] sold=soldBetween(day,day),cash=cashTotalsDay(day);
-    int personal=personalTotal(day,true),damage=damageTotalDay(day),profit=businessProfit(day,true);
+    int personal=personalTotal(day,true),damage=damageTotalDay(day);
     StringBuilder b=new StringBuilder();String shopName=posPrefs().getString("shop_name","SATAY CORNER");
     b.append(centerReceipt(shopName));
     String phone=posPrefs().getString("receipt_phone","");if(!phone.isEmpty())b.append(centerReceipt("Tel: "+phone));
@@ -1348,7 +1350,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     b.append("--------------------------------\n");
     b.append(line("DUIT MASUK",money(cash[0]))).append(line("DUIT KELUAR",money(cash[1])));
     b.append(line("PERIBADI",money(personal))).append(line("STOK ROSAK",money(damage)));
-    b.append("--------------------------------\n").append(line("UNTUNG PERNIAGAAN",money(profit)));
+    b.append("--------------------------------\n");
     b.append("================================\n").append(centerReceipt("CLOSING HARIAN")).append(ownerReceipt()).append("\n\n");return b.toString();
   }
   int defaultDistributionPrice(int id){if(id==0)return 130;if(id==1)return 160;if(id==3)return 60;if(id==5)return 600;if(id==6)return 400;return 0;}
@@ -1521,7 +1523,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     if(expenses.length()>0){
       for(int i=0;i<expenses.length();i++){
         JSONObject e=expenses.optJSONObject(i);if(e!=null)
-          b.append(receiptPair(e.optString("category","Belanja"),money(e.optInt("amount",0))));
+          b.append(receiptPair(e.optString("category","Belanja"),(isClosingRent(e.optString("category"))?"- ":"")+money(e.optInt("amount",0))));
       }
       b.append(receiptPair("Jumlah duit keluar",money(closingExpenseTotal(expenses))));
     }else if(oil>0||rent>0){
@@ -1529,10 +1531,10 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       b.append(receiptPair("Minyak",money(oil))).append(receiptPair("Sewa",money(rent)));
     }else b.append(receiptPair("Duit keluar",money(0)));
     if(remark!=null&&!remark.isEmpty())b.append("Remark: ").append(remark).append("\n");
-    b.append("--------------------------------\nPEMBEKAL\n")
+    if(supplierPaid>0||supplierOutstanding>0)b.append("--------------------------------\nPEMBEKAL · REKOD LAMA\n")
       .append(receiptPair("Dibayar hari ini",money(supplierPaid)))
-      .append(receiptPair("Belum dibayar",money(supplierOutstanding)))
-      .append("--------------------------------\n")
+      .append(receiptPair("Belum dibayar",money(supplierOutstanding)));
+    b.append("--------------------------------\n")
       .append(receiptPair("Belum bayar tempatan",String.valueOf(outstanding)))
       .append(receiptPair("BAKI TUNAI POS",money(balance)))
       .append("================================\n")
@@ -1570,12 +1572,30 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       Arrays.fill(qty,0);draw();message("Rekod jualan hari ini dipadam. Rekod pembekal dan edar dikekalkan.");
     }catch(Exception ex){message("Gagal padam rekod. Data asal tidak diubah.");}
   }
+  static boolean isClosingRent(String category){
+    return category!=null&&category.trim().equalsIgnoreCase("Sewa");
+  }
+  CharSequence markClosingRent(String receipt){
+    android.text.SpannableString styled=new android.text.SpannableString(receipt);
+    int start=0;
+    for(String line:receipt.split("\n",-1)){
+      if(line.trim().matches("(?i)^SEWA:?\\s+[-−].*"))
+        styled.setSpan(new android.text.style.ForegroundColorSpan(0xffA62232),start,start+line.length(),0);
+      start+=line.length()+1;
+    }
+    return styled;
+  }
   void requireClosingExpenses(){
     if(!posSessionOpen()){message("Tiada sesi POS dibuka.");return;}
     final String day=posSessionDay();
     ScrollView scroll=new ScrollView(this);
     LinearLayout form=col();form.setPadding(dp(18),dp(12),dp(18),dp(8));
     scroll.addView(form);add(form,text("Rekod duit keluar daripada tunai POS. Jika tiada, biarkan kosong.",13,ink,true),-1,-2);gap(form,10);
+    int deductionColor=themeLight?0xffA62232:0xffff727B;
+    add(form,text("POTONGAN SEWA (PILIHAN)",13,deductionColor,true),-1,-2);
+    EditText closingRentInput=priceField("Sewa (RM)","");
+    add(form,closingRentInput,-1,-2);gap(form,10);
+    add(form,text("DUIT KELUAR LAIN",12,muted,true),-1,-2);
     LinearLayout expenseRows=col();add(form,expenseRows,-1,-2);
     ArrayList<EditText> categories=new ArrayList<>(),amounts=new ArrayList<>();
     addClosingExpenseRow(expenseRows,categories,amounts);
@@ -1590,10 +1610,19 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     dlg.setOnShowListener(v->{styleDarkDialogNow(dlg);dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(x->{
       try{
         JSONArray rows=new JSONArray();long totalOut=0;
+        if(!closingRentInput.getText().toString().trim().isEmpty()){
+          int rentCents=parseCents(closingRentInput);
+          if(rentCents<0||rentCents>100000000)throw new IllegalArgumentException("Jumlah sewa tidak sah.");
+          if(rentCents>0){
+            JSONObject item=new JSONObject();item.put("category","Sewa");item.put("amount",rentCents);
+            rows.put(item);totalOut=rentCents;
+          }
+        }
         for(int i=0;i<categories.size();i++){
           String category=categories.get(i).getText().toString().trim();
           String amount=amounts.get(i).getText().toString().trim();
           if(category.isEmpty()&&amount.isEmpty())continue;
+          if(isClosingRent(category))throw new IllegalArgumentException("Isi sewa di ruang Potongan Sewa supaya tidak ditolak dua kali.");
           if(category.isEmpty()||amount.isEmpty())throw new IllegalArgumentException("Isi tujuan dan jumlah untuk setiap duit keluar.");
           int cents=parseCents(amounts.get(i));
           if(cents<=0||cents>100000000)throw new IllegalArgumentException("Jumlah mesti lebih daripada RM0.00.");
@@ -1611,7 +1640,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
   }
   void addClosingExpenseRow(LinearLayout parent,ArrayList<EditText> categories,ArrayList<EditText> amounts){
     LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);
-    EditText category=new EditText(this);category.setHint(ui("Tujuan · Sewa / Plastik"));
+    EditText category=new EditText(this);category.setHint(ui("Tujuan · contoh: Plastik"));
     category.setSingleLine(true);styleInput(category);
     EditText amount=priceField("RM"," ");amount.setText("");
     line.addView(category,new LinearLayout.LayoutParams(0,dp(52),2));
@@ -1644,8 +1673,8 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     if(branchAccounts.staff()&&!sessionCloudReady(day)){
       message("Closing perlukan jumlah jualan Cloud disahkan untuk tarikh sesi.");return;
     }
-    int tx=sessionTransactions(day),out=outstandingCount(),supplierPaid=supplierPaidTotal(day,true);
-    int supplierOutstanding=supplierDue(),oil=closingOil(day),rent=closingRent(day);
+    int tx=sessionTransactions(day),out=outstandingCount(),supplierPaid=0;
+    int supplierOutstanding=0,oil=closingOil(day),rent=closingRent(day);
     int expenses=closingExpenseTotal(pendingClosingExpenses);
     final int balance=ClosingMath.expectedCash(opening,cash,expenses);
     LinearLayout box=col();box.setPadding(dp(18),dp(14),dp(18),dp(10));box.setBackgroundColor(Color.WHITE);
@@ -1661,8 +1690,11 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     receiptRowLight(box,"Tunai",money(cash),false);receiptRowLight(box,"QR",money(qr),false);
     receiptRule(box);
     for(int i=0;i<pendingClosingExpenses.length();i++){
-      JSONObject e=pendingClosingExpenses.optJSONObject(i);if(e!=null)
-        receiptRowLight(box,e.optString("category"),money(e.optInt("amount")),false);
+      JSONObject e=pendingClosingExpenses.optJSONObject(i);if(e==null)continue;
+      String category=e.optString("category");
+      if(isClosingRent(category))
+        add(box,text("Potongan sewa     − "+money(e.optInt("amount")),13,0xffA62232,true),-1,-2);
+      else receiptRowLight(box,category,money(e.optInt("amount")),false);
     }
     receiptRowLight(box,"JUMLAH DUIT KELUAR",money(expenses),true);
     receiptRowLight(box,"BAKI TUNAI DIJANGKA",money(balance),true);
@@ -1759,6 +1791,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     receiptScroll.addView(sheet,new FrameLayout.LayoutParams(-2,-2));
     TextView title=text("PENUTUPAN DISAHKAN",15,blue,true);title.setGravity(Gravity.CENTER);add(sheet,title,-1,-2);gap(sheet,8);
     TextView content=text(receipt,12,0xff26384c,false);content.setTypeface(Typeface.MONOSPACE);content.setTextIsSelectable(true);
+    content.setText(markClosingRent(receipt));
     // Center the block, not each line: receipt columns must remain left-aligned.
     content.setGravity(Gravity.LEFT|Gravity.TOP);content.setHorizontallyScrolling(true);
     LinearLayout.LayoutParams receiptParams=new LinearLayout.LayoutParams(-2,-2);
@@ -2002,9 +2035,9 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
   void previewSalesReportPrintShare(){String start=saleReportStart(),end=saleReportEnd(),printed=salesReportReceipt(start,end);LinearLayout sheet=col();sheet.setPadding(dp(18),dp(16),dp(18),dp(18));sheet.setBackground(shape(Color.WHITE,10));TextView t=text(printed,12,0xff26384c,false);t.setTypeface(Typeface.MONOSPACE);t.setTextIsSelectable(true);add(sheet,t,-1,-2);ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.addView(sheet);AlertDialog dlg=darkBuilder().setTitle("PREVIEW REPORT").setView(sc).setPositiveButton("PRINT",(d,w)->print(printed)).setNeutralButton("SHARE",(d,w)->shareReceiptImage(sheet,"report-jualan")).setNegativeButton("TUTUP",null).create();applyDarkReportDialog(dlg);}
 
   void dailyClosing(String day){
-    String printed=dailyClosingReceipt(day);int sales=posPrefs().getInt("sales_"+day,0),orders=posPrefs().getInt("orders_"+day,0),profit=businessProfit(day,true);int[] sold=soldBetween(day,day),cash=cashTotalsDay(day);
+    String printed=dailyClosingReceipt(day);int sales=posPrefs().getInt("sales_"+day,0),orders=posPrefs().getInt("orders_"+day,0);int[] sold=soldBetween(day,day),cash=cashTotalsDay(day);
     ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout panel=col();panel.setPadding(dp(16),dp(12),dp(16),dp(14));panel.setBackgroundColor(cream);scroll.addView(panel);
-    add(panel,text("CLOSING HARIAN · "+day,18,blue,true),-1,-2);gap(panel,10);LinearLayout top=row();metric(top,"JUALAN",money(sales),blue,null);metric(top,"PESANAN",""+orders,gold,null);add(panel,top,-1,-2);gap(panel,8);LinearLayout moneyRow=row();metric(moneyRow,"DUIT MASUK",money(cash[0]),blue,null);metric(moneyRow,"UNTUNG",money(profit),profitColor(profit),null);add(panel,moneyRow,-1,-2);gap(panel,12);
+    add(panel,text("CLOSING HARIAN · "+day,18,blue,true),-1,-2);gap(panel,10);LinearLayout top=row();metric(top,"JUALAN",money(sales),blue,null);metric(top,"PESANAN",""+orders,gold,null);add(panel,top,-1,-2);gap(panel,8);LinearLayout moneyRow=row();metric(moneyRow,"DUIT MASUK",money(cash[0]),blue,null);metric(moneyRow,"DUIT KELUAR",money(cash[1]),ink,null);add(panel,moneyRow,-1,-2);gap(panel,12);
     add(panel,text("ITEM TERJUAL",12,muted,true),-1,-2);gap(panel,6);boolean any=false;for(int i=0;i<names.length;i++){if(sold[i]<=0)continue;any=true;String unit=i<3?" cucuk":i==4?" hidangan":" unit";add(panel,text(names[i]+"  ·  "+sold[i]+unit,13,ink,false),-1,-2);gap(panel,4);}if(!any)add(panel,text("Tiada item terjual.",13,muted,false),-1,-2);
     AlertDialog dialog=darkBuilder().setView(scroll).setPositiveButton("PRINT",(d,w)->print(printed)).setNeutralButton("SHARE",(d,w)->shareReceiptImage(panel,"report-harian-"+day)).setNegativeButton("TUTUP",null).create();applyDarkReportDialog(dialog);
   }
@@ -2111,56 +2144,64 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     dialog.setOnShowListener(v->styleDarkDialogNow(dialog));dialog.show();
   }
   void stockTile(LinearLayout row,String title,String value){LinearLayout box=col();box.setGravity(Gravity.CENTER);box.setPadding(dp(5),dp(6),dp(5),dp(6));int back="BAKI".equals(title)?0xff9fc9f5:("TERJUAL".equals(title)?0xff4caf70:0xffffd54f);box.setBackground(shape(back,9));int tileLabel=0xff5d4930;int tileValue=0xff15263a;TextView label=text(title,9,tileLabel,true);label.setGravity(Gravity.CENTER);TextView figure=text(value,17,"BAKI".equals(title)?blue:tileValue,true);figure.setGravity(Gravity.CENTER);add(box,label,-1,-2);add(box,figure,-1,-2);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(57),1);p.setMargins(dp(2),0,dp(2),0);row.addView(box,p);}
+  private android.content.SharedPreferences.Editor saveStockMovement(
+      android.content.SharedPreferences prefs,int id,int amount,boolean opening,String note)throws Exception{
+    String day=businessDay();
+    int cost=opening?0:restockCost(id,amount);
+    JSONObject record=new JSONObject();
+    record.put("time",timestamp());record.put("businessDay",day);
+    record.put("item",id);record.put("qty",amount);
+    record.put("type",opening?"opening":"restock");record.put("cost",cost);record.put("note",note);
+    JSONArray stocks=entries("stock_entries");stocks.put(record);
+    android.content.SharedPreferences.Editor edit=prefs.edit().putString("stock_entries",stocks.toString());
+    if(cost>0){
+      JSONObject expense=new JSONObject();
+      expense.put("time",timestamp());expense.put("businessDay",day);expense.put("month",day.substring(0,7));
+      expense.put("amount",-cost);expense.put("category","Tambah stok · "+names[id]);
+      expense.put("note",note+" · "+amount+" unit");
+      JSONArray cash=entries("cash_entries");cash.put(expense);
+      edit.putString("cash_entries",cash.toString());
+    }
+    return edit;
+  }
   void applyLiveStockRestock(int id,int amount){
     if(!branchAccounts.owner()||amount<=0||id<0||id>=names.length)return;
     try{
-      int cost=restockCost(id,amount);
-      JSONObject record=new JSONObject();
-      record.put("time",timestamp());record.put("businessDay",businessDay());
-      record.put("item",id);record.put("qty",amount);
-      record.put("type","restock");record.put("cost",cost);record.put("note","Restock Live");
-      JSONArray stocks=entries("stock_entries");stocks.put(record);
-      android.content.SharedPreferences.Editor e=posPrefs().edit().putString("stock_entries",stocks.toString());
-      if(supplierItem(id)){
-        int group=sateItem(id)?-1:id;
-        e.putInt(supplierDueKey(group),supplierDue(group)+cost);
-        JSONArray detail=supplierItems(group);
-        addSupplierItem(detail,id,amount,cost);
-        e.putString(supplierItemsKey(group),detail.toString());
-      }else{
-        JSONObject expense=new JSONObject();expense.put("time",timestamp());
-        expense.put("businessDay",businessDay());expense.put("month",businessDay().substring(0,7));
-        expense.put("amount",-cost);expense.put("category","Restock · "+names[id]);
-        expense.put("note","Restock Live "+amount+" unit");
-        JSONArray cash=entries("cash_entries");cash.put(expense);
-        e.putString("cash_entries",cash.toString());
-      }
-      if(!e.commit())throw new Exception("Storan telefon gagal");
-      draw();message(amount+" "+names[id]+" dimasukkan ke stok Live.");
+      if(!saveStockMovement(posPrefs(),id,amount,false,"Restock Live").commit())throw new Exception();
+      cachedStock=null;draw();message(amount+" "+names[id]+" dimasukkan ke stok Live.");
     }catch(Exception error){
-      message("Stok Cloud SUDAH ditambah, tetapi rekod kos telefon gagal. Semak dan baiki dalam Account.");
+      message("Stok Cloud sudah ditambah, tetapi rekod telefon gagal. Jangan tambah stok sekali lagi.");
     }
   }
   void stockEntryItem(int id){stockEntryItem(id,false);}
   void stockEntryItem(int id,boolean opening){
-    if(!branchAccounts.owner()){message("Restock dan stok awal hanya untuk Owner.");return;}
+    if(!branchAccounts.owner()){message("Restock dan stok awal hanya untuk pemilik.");return;}
     if(live!=null&&live.enabled()){
-      if(opening){message("Stok awal telah dipindahkan ke Live. Guna + Restock Live.");return;}
+      if(opening){message("Stok awal telah dipindahkan ke Live. Guna + Tambah stok.");return;}
       live.restockDialog(id);return;
     }
-    if(unlimited(id)){message("Kuah kacang diurus mengikut liter, tanpa had stok unit.");return;}if(opening&&hasOpeningStock(id)){editOpeningStock(id);return;}
-    if(!opening&&costUnit(id)<=0){darkBuilder().setTitle("Harga mentah belum ditetapkan").setMessage("Tetapkan harga mentah "+names[id]+" sebelum restock supaya duit keluar dikira dengan betul.").setPositiveButton("Edit harga",(d,w)->editMenuPrice(id)).setNegativeButton("Batal",null).show();return;}
-    EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setHint(ui("Bilangan unit / cucuk"));styleInput(input);int before=stock(id);
-    darkBuilder().setTitle((opening?"Stok awal · ":"Restock · ")+names[id]).setMessage("Baki sebelum tambah: "+before+(opening?"\nStok awal tidak dikira sebagai belian baru.":"\nKos: "+money(costUnit(id))+" / "+costPack(id)+" unit. "+(supplierItem(id)?"Restock ini akan masuk ke Bayaran Pembekal sehingga ditanda Telah Dibayar.":"Restock akan dicatat sebagai duit keluar.")))
-      .setView(input).setPositiveButton("Simpan",(dialog,w)->{try{int value=Integer.parseInt(input.getText().toString().trim());if(value<0||(!opening&&value==0)||value>100000)throw new NumberFormatException();if(opening&&hasOpeningStock(id))throw new Exception("Stok awal sudah direkod");int cost=opening?0:restockCost(id,value);JSONObject record=new JSONObject();record.put("time",timestamp());record.put("businessDay",businessDay());record.put("item",id);record.put("qty",value);record.put("type",opening?"opening":"restock");record.put("cost",cost);
-        JSONArray stocks=entries("stock_entries");stocks.put(record);android.content.SharedPreferences.Editor editor=posPrefs().edit().putString("stock_entries",stocks.toString());
-        if(!opening){if(supplierItem(id)){int group=sateItem(id)?-1:id;int due=supplierDue(group);long next=(long)due+cost;if(next>Integer.MAX_VALUE)throw new Exception("Jumlah pembekal terlalu besar");String key=supplierDueKey(group);editor.putInt(key,(int)next);JSONArray supplierLines=supplierItems(group);addSupplierItem(supplierLines,id,value,cost);editor.putString(supplierItemsKey(group),supplierLines.toString());}else{JSONObject expense=new JSONObject();expense.put("time",timestamp());expense.put("businessDay",businessDay());expense.put("month",businessDay().substring(0,7));expense.put("amount",-cost);expense.put("category","Restock · "+names[id]);expense.put("note",value+" unit × "+money(costUnit(id))+" / "+costPack(id)+" unit");JSONArray cash=entries("cash_entries");cash.put(expense);editor.putString("cash_entries",cash.toString());}}
-        if(!editor.commit())throw new Exception("Gagal simpan rekod");draw();String costText=opening?"":(supplierItem(id)?"\nBayaran pembekal bertambah: "+money(cost)+"\nJumlah belum dibayar: "+money(supplierDue(id==5?5:id==6?6:-1)):"\nKos restock (duit keluar): "+money(cost));darkBuilder().setTitle("Stok berjaya dikemas kini").setMessage((opening?"Stok awal: "+value:"Baki "+before+" + restock "+value+" = "+stock(id))+"\n\n"+names[id]+" · Baki sekarang: "+stock(id)+costText).setPositiveButton("OK",null).show();}catch(Exception e){message("Gagal simpan. Semak bilangan stok dan cuba lagi.");}}).setNegativeButton("Batal",null).show();}
+    if(unlimited(id)){message("Kuah kacang diurus mengikut liter, tanpa had stok unit.");return;}
+    if(opening&&hasOpeningStock(id)){editOpeningStock(id);return;}
+    EditText input=new EditText(this);
+    input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    input.setHint(ui("Bilangan unit / cucuk"));styleInput(input);
+    int before=stock(id);
+    String title=(opening?"Stok awal · ":"Tambah stok · ")+names[id];
+    String instructions="Baki sebelum tambah: "+before;
+    if(!opening&&costUnit(id)>0)instructions+="\nKos: "+money(costUnit(id))+" / "+costPack(id)+" unit.";
+    darkBuilder().setTitle(title).setMessage(instructions).setView(input)
+      .setPositiveButton("Simpan",(dialog,w)->{
+        try{
+          int value=Integer.parseInt(input.getText().toString().trim());
+          if(value<0||(!opening&&value==0)||value>100000||(opening&&hasOpeningStock(id)))throw new IllegalArgumentException();
+          if(!saveStockMovement(posPrefs(),id,value,opening,opening?"Stok awal":"Tambah stok").commit())throw new Exception();
+          cachedStock=null;draw();message(names[id]+" · Baki sekarang: "+stock(id));
+        }catch(Exception e){message("Gagal simpan. Semak bilangan stok dan cuba lagi.");}
+      }).setNegativeButton("Batal",null).show();
+  }
   void editOpeningStock(int id){if(!branchAccounts.owner()){message("Stok awal hanya untuk Owner.");return;}int current=stockToday(id)[0];EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setText(""+Math.max(0,current));input.setHint(ui("0 dibenarkan"));styleInput(input);darkBuilder().setTitle("Edit stok awal · "+names[id]).setMessage("Stok awal semasa: "+current+"\nBoleh ubah sehingga 0. Ini pembetulan stok dan tidak dikira jualan atau duit keluar.").setView(input).setPositiveButton("Simpan",(d,w)->{try{int target=Integer.parseInt(input.getText().toString().trim());if(target<0||target>100000)throw new Exception();int delta=target-current;if(delta!=0){JSONObject e=new JSONObject();e.put("time",timestamp());e.put("businessDay",businessDay());e.put("item",id);e.put("qty",delta);e.put("type","opening_adjustment");e.put("note","Edit stok awal");JSONArray list=entries("stock_entries");list.put(e);if(!posPrefs().edit().putString("stock_entries",list.toString()).commit())throw new Exception();}cachedStock=null;qty[id]=Math.min(qty[id],stock(id));draw();message("Stok awal dikemas kini kepada "+target);}catch(Exception e){message("Masukkan stok awal 0 hingga 100000");}}).setNegativeButton("Batal",null).show();}
   ArrayList<Integer> activeMenuIds(){ArrayList<Integer> ids=new ArrayList<>();for(int i=0;i<names.length;i++)if(!posPrefs().getBoolean("menu_hidden_"+i,false))ids.add(i);return ids;}
   String[] activeMenuLabels(ArrayList<Integer> ids){String[] labels=new String[ids.size()];for(int i=0;i<ids.size();i++)labels[i]=names[ids.get(i)];return labels;}
-  void chooseMenuSource(){ArrayList<Integer> ids=activeMenuIds();if(ids.isEmpty()){message("Tiada menu aktif");return;}darkBuilder().setTitle("Sumber menu").setItems(activeMenuLabels(ids),(d,pos)->editMenuSource(ids.get(pos))).setNegativeButton("Tutup",null).show();}
-  void editMenuSource(int id){String[] options={"Pembekal","Sendiri"};int checked=supplierItem(id)?0:1;darkBuilder().setTitle(names[id]+" · sumber").setSingleChoiceItems(options,checked,null).setPositiveButton("Simpan",(d,w)->{AlertDialog a=(AlertDialog)d;int pos=a.getListView().getCheckedItemPosition();posPrefs().edit().putBoolean("menu_supplier_"+id,pos==0).apply();message(names[id]+" ditetapkan sebagai "+options[pos]);}).setNegativeButton("Batal",null).show();}
   void chooseMenuPrice(){ArrayList<Integer> ids=activeMenuIds();if(ids.isEmpty()){message("Tiada menu aktif");return;}darkBuilder().setTitle("Harga menu").setItems(activeMenuLabels(ids),(d,pos)->editMenuPrice(ids.get(pos))).setNegativeButton("Tutup",null).show();}
   EditText priceField(String label,String value){EditText field=new EditText(this);field.setSingleLine(true);field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);field.setHint(label);field.setText(value);styleInput(field);return field;}
   int parseCents(EditText field){return new java.math.BigDecimal(field.getText().toString().trim()).movePointRight(2).intValueExact();}
@@ -2176,25 +2217,86 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
   // Owner menu changes are published to the Live branch so worker phones use
   // the same names, prices and stock slots.
   void publishMenuIfLive(){if(live!=null&&branchAccounts!=null&&branchAccounts.owner()&&live.enabled()&&live.usable())live.publishMenu();}
-  void addMenu(){LinearLayout form=col();form.setPadding(dp(18),dp(5),dp(18),0);EditText name=new EditText(this),price=new EditText(this);name.setSingleLine(true);name.setHint(ui("Nama menu"));price.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);price.setHint(ui("Harga RM, contoh 7.00"));styleInput(name);styleInput(price);Spinner source=new Spinner(this);source.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Pembekal","Sendiri"}));add(form,name,-1,-2);add(form,price,-1,-2);source.setVisibility(View.GONE); // Keep the existing default/source persistence without showing the selector.
-    AlertDialog dialog=darkBuilder().setTitle("+ Tambah menu").setView(form).setPositiveButton("Simpan",null).setNegativeButton("Batal",null).create();
-    dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(x->{
-      // Validation errors keep the dialog open so typed name/price are not lost.
-      String title=name.getText().toString().trim().replaceAll("\\s+"," ");
-      String error=menuNameError(title,names,hiddenMenuFlags(),names.length);
-      if(error!=null){message(error);return;}
-      int cents;try{cents=parseMenuCents(price.getText().toString());}catch(Exception e){message("Harga tidak sah. Contoh: 7.00");return;}
-      if(cents<=0||cents>10000000){message("Harga mesti antara RM 0.01 dan RM 100000.00");return;}
-      try{JSONObject item=new JSONObject();item.put("name",title);item.put("price",cents);
-        JSONArray list=entries("custom_menu");list.put(item);int id=names.length;
-        // Commit menu + its fresh per-item flags together; stale flags from an
-        // older slot must not hide or reprice the new menu.
-        if(!posPrefs().edit().putString("custom_menu",list.toString()).remove("menu_hidden_"+id).putInt("price_"+id,cents).putBoolean("menu_supplier_"+id,source.getSelectedItemPosition()==0).commit())throw new Exception();
-        names=Arrays.copyOf(names,names.length+1);names[id]=title;icons=Arrays.copyOf(icons,icons.length+1);icons[id]="🍽";prices=Arrays.copyOf(prices,prices.length+1);prices[id]=cents;qty=Arrays.copyOf(qty,qty.length+1);cachedStock=null;
-        dialog.dismiss();draw();publishMenuIfLive();message("Menu baru disimpan. Masukkan stok sebelum jual.");
-      }catch(Exception e){message("Menu tidak dapat disimpan. Cuba lagi.");}
-    });});
-    dialog.show();}
+  void addMenu(){
+    if(!branchAccounts.owner())return;
+    final boolean en=english();
+    final android.content.SharedPreferences prefs=posPrefs();
+    LinearLayout form=col();
+    form.setPadding(dp(18),dp(5),dp(18),0);
+    EditText name=new EditText(this),price=priceField(en?"Selling price (RM)":"Harga jualan (RM)","");
+    EditText opening=new EditText(this);
+    name.setSingleLine(true);name.setHint(en?"Menu name":"Nama menu");styleInput(name);
+    opening.setSingleLine(true);opening.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    opening.setHint(en?"Opening stock":"Stok awal");opening.setText("0");styleInput(opening);
+    add(form,text(en?"Menu name":"Nama menu",13,ink,true),-1,-2);add(form,name,-1,-2);
+    add(form,text(en?"Selling price (RM)":"Harga jualan (RM)",13,ink,true),-1,-2);add(form,price,-1,-2);
+    add(form,text(en?"Opening stock":"Stok awal",13,ink,true),-1,-2);add(form,opening,-1,-2);
+    AlertDialog dialog=darkBuilder().setTitle(en?"Add menu item":"+ Tambah menu").setView(form)
+      .setPositiveButton("Simpan",null).setNegativeButton("Batal",null).create();
+    dialog.setOnShowListener(v->{
+      styleDarkDialogNow(dialog);
+      dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(x->{
+        if(!branchAccounts.owner()||prefs!=posPrefs()){dialog.dismiss();return;}
+        String title=name.getText().toString().trim().replaceAll("\\s+"," ");
+        String error=menuNameError(title,names,hiddenMenuFlags(),names.length);
+        if(error!=null){message(error);return;}
+        int cents;
+        try{cents=parseMenuCents(price.getText().toString());}
+        catch(Exception e){message(en?"Enter a selling price, for example 7.00.":"Harga tidak sah. Contoh: 7.00");return;}
+        if(cents<=0||cents>10000000){message("Harga mesti antara RM 0.01 dan RM 100000.00");return;}
+        int initial;
+        try{
+          initial=Integer.parseInt(opening.getText().toString().trim());
+          if(initial<0||initial>100000)throw new NumberFormatException();
+        }catch(NumberFormatException e){message(en?"Enter opening stock between 0 and 100,000.":"Masukkan stok awal 0 hingga 100,000.");return;}
+        try{
+          int id=names.length;
+          JSONArray list=entries("custom_menu");
+          String previous=list.toString();
+          JSONObject item=new JSONObject();item.put("name",title);item.put("price",cents);list.put(item);
+          String custom=list.toString();
+          final String openingDay=businessDay();
+          final String openingTime=timestamp();
+          if(live!=null&&live.enabled()){
+            dialog.setCancelable(false);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+            live.createMenuWithOpeningStock(id,title,cents,initial,previous,custom,()->{
+              dialog.dismiss();
+              if(saveNewMenu(prefs,custom,id,cents,initial,openingDay,openingTime)){
+                if(prefs==posPrefs()&&branchAccounts.owner()){cachedStock=null;loadMenu();draw();}
+                message("Menu Live disimpan · stok awal "+initial+".");
+              }else message("Menu dan stok sudah disimpan di Cloud, tetapi salinan telefon gagal. Jangan tambah menu ini sekali lagi.");
+            },()->{
+              dialog.setCancelable(true);
+              dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+              dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
+            });
+          }else{
+            if(live!=null&&branchAccounts.active()&&!live.inventoryChecked()){
+              message("Sambung internet dahulu untuk sahkan status Live cawangan.");return;
+            }
+            if(!saveNewMenu(prefs,custom,id,cents,initial,openingDay,openingTime))throw new Exception();
+            dialog.dismiss();cachedStock=null;loadMenu();draw();
+            message("Menu disimpan · stok awal "+initial+".");
+          }
+        }catch(Exception e){message("Menu tidak dapat disimpan. Cuba lagi.");}
+      });
+    });
+    dialog.show();
+  }
+  private boolean saveNewMenu(android.content.SharedPreferences prefs,String custom,int id,
+      int cents,int initial,String openingDay,String openingTime){
+    try{
+      JSONArray records=new JSONArray(prefs.getString("stock_entries","[]"));
+      JSONObject row=new JSONObject();row.put("item",id);row.put("qty",initial);
+      row.put("type","opening");row.put("cost",0);row.put("businessDay",openingDay);
+      row.put("time",openingTime);row.put("note","Stok awal menu");
+      records.put(row);
+      return prefs.edit().putString("custom_menu",custom).putInt("price_"+id,cents)
+        .remove("menu_hidden_"+id).putString("stock_entries",records.toString()).commit();
+    }catch(Exception e){return false;}
+  }
   void deleteMenu(){
     ArrayList<Integer> ids=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
     for(int i=0;i<names.length;i++)if(!posPrefs().getBoolean("menu_hidden_"+i,false)){ids.add(i);labels.add(names[i]);}
@@ -2202,7 +2304,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     darkBuilder().setTitle("Padam menu").setItems(labels.toArray(new String[0]),(d,which)->{
       int id=ids.get(which);darkBuilder().setTitle("Padam "+names[id]+"?")
       .setMessage("Menu ini akan dibuang daripada paparan jualan dan stok. Rekod jualan lama dikekalkan supaya laporan tidak rosak.")
-      .setPositiveButton("PADAM",(x,w)->{posPrefs().edit().putBoolean("menu_hidden_"+id,true).remove("menu_image_"+id).remove("distribution_price_"+id).remove("menu_supplier_"+id).commit();qty[id]=0;cachedStock=null;draw();publishMenuIfLive();message("Menu dipadam dan tetapan aktifnya dibersihkan. Rekod jualan lama kekal.");})
+      .setPositiveButton("PADAM",(x,w)->{posPrefs().edit().putBoolean("menu_hidden_"+id,true).remove("menu_image_"+id).remove("distribution_price_"+id).commit();qty[id]=0;cachedStock=null;draw();publishMenuIfLive();message("Menu dipadam dan tetapan aktifnya dibersihkan. Rekod jualan lama kekal.");})
       .setNegativeButton("Batal",null).show();
     }).setNegativeButton("Batal",null).show();
   }
@@ -2611,74 +2713,166 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     for(int i=0;i<labels.length;i++){final int which=i;int background=colors!=null&&i<colors.length?colors[i]:0xff203f61;TextView choice=text(labels[i],15,Color.WHITE,true);choice.setTextColor(WarisanTheme.readableText(Color.WHITE,themeColor(background),ink));choice.setGravity(Gravity.CENTER_VERTICAL);choice.setPadding(dp(15),0,dp(15),0);choice.setBackground(shape(background,12));add(box,choice,-1,50);if(i<labels.length-1)gap(box,8);choice.setOnClickListener(v->{dialog.dismiss();onPick.accept(which);});}
     dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button b=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);if(b!=null){b.setTextColor(gold);b.setTypeface(null,Typeface.BOLD);}});dialog.show();
   }
-  void payPendingOrder(int index){JSONArray list=entries("pending_orders");JSONObject o=list.optJSONObject(index);if(o==null||o.optBoolean("paid",false)||o.optBoolean("cancelled",false)){message("Order ini sudah dibayar, dibatalkan atau tidak dijumpai.");return;}int due=o.optInt("total");showDarkChoice("BAYAR ORDER #"+String.format(Locale.US,"%04d",o.optInt("order")),money(due),new String[]{"TUNAI","QR"},new int[]{blue,0xff203f61},which->{if(which==0)cashPaymentPending(index,due);else showStoredQrPayment(due,()->completePendingPayment(index,"QR",due));});}
-  void cashPaymentPending(int index,int due){LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(10));box.setBackground(shape(surface,18));add(box,text("BAYARAN TUNAI",20,ink,true),-1,-2);gap(box,4);add(box,text("Jumlah",12,muted,true),-1,-2);gap(box,2);TextView dueAmount=text(money(due),30,gold,true);add(box,dueAmount,-1,-2);gap(box,12);EditText received=new EditText(this);received.setSingleLine(true);received.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);received.setHint(ui("Contoh 50.00"));styleInput(received);add(box,received,-1,-2);TextView change=text("Masukkan tunai diterima",14,muted,true);gap(box,8);add(box,change,-1,-2);AlertDialog dialog=darkBuilder().setView(box).setPositiveButton("BAYARAN DITERIMA",null).setNegativeButton("BATAL",null).create();dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button ok=dialog.getButton(AlertDialog.BUTTON_POSITIVE),back=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);ok.setTextColor(gold);back.setTextColor(muted);ok.setEnabled(false);received.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){int tendered=cashCents(received);boolean enough=tendered>=due;ok.setEnabled(enough);change.setText(enough?"BAKI  "+money(tendered-due):tendered<0?"Masukkan tunai diterima":"Kurang  "+money(due-tendered));change.setTextColor(enough?gold:muted);}public void afterTextChanged(android.text.Editable e){}});ok.setOnClickListener(x->{int tendered=cashCents(received);if(tendered<due)return;dialog.dismiss();completePendingPayment(index,"Tunai",tendered);});});dialog.show();}
-  String paymentReceiptFor(int[] purchased,String method,int due,int order,int tendered){int[] before=qty;try{qty=Arrays.copyOf(purchased,purchased.length);return receipt(method,due,order,tendered);}finally{qty=before;}}
-  void completePendingPayment(int index,String method,int tendered){
-    JSONArray pending=entries("pending_orders");JSONObject order=pending.optJSONObject(index);
-    if(order==null||order.optBoolean("paid",false)||order.optBoolean("cancelled",false)){message("Pesanan sudah dibayar, dibatalkan atau tidak ditemui.");return;}
-    String id=order.optString("liveId","");
+  void payPendingOrder(int index){
+    JSONObject order=entries("pending_orders").optJSONObject(index);
+    if(order==null||order.optBoolean("paid",false)||order.optBoolean("cancelled",false)){
+      message("Order ini sudah dibayar, dibatalkan atau tidak dijumpai.");return;
+    }
+    int original=order.optInt("total");
+    if(original<=0){message("Jumlah pesanan tidak sah.");return;}
+    int orderNo=order.optInt("order");
+    String day=entryDay(order),id=order.optString("liveId","");
+    android.content.SharedPreferences scope=posPrefs();
+
+    ScrollView scroll=new ScrollView(this);
+    LinearLayout box=col();box.setPadding(dp(20),dp(16),dp(20),dp(12));scroll.addView(box);
+    add(box,text((english()?"PAY ORDER #":"BAYAR ORDER #")+
+      String.format(Locale.US,"%04d",orderNo),20,ink,true),-1,-2);
+    gap(box,8);
+    add(box,text((english()?"Original total: ":"Jumlah asal: ")+money(original),14,muted,false),-1,-2);
+    gap(box,8);
+    add(box,text(english()?"Discount (sen) · Optional":"Diskaun (sen) · Pilihan",13,ink,true),-1,-2);
+    EditText discount=new EditText(this);
+    discount.setSingleLine(true);discount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    discount.setHint(english()?"Example: 20 for RM0.20":"Contoh: 20 untuk RM0.20");
+    styleInput(discount);add(box,discount,-1,-2);gap(box,8);
+    TextView total=text("",22,gold,true);add(box,total,-1,-2);
+    TextView error=text("",12,0xffff6b6b,false);error.setVisibility(View.GONE);add(box,error,-1,-2);
+    gap(box,9);
+    LinearLayout choices=row();
+    Button cash=new Button(this),qr=new Button(this);
+    cash.setText(ui("Tunai"));qr.setText("QR");
+    choices.addView(cash,new LinearLayout.LayoutParams(0,dp(52),1));
+    choices.addView(qr,new LinearLayout.LayoutParams(0,dp(52),1));
+    add(box,choices,-1,-2);
+    AlertDialog dialog=darkBuilder().setView(scroll).setNegativeButton("BATAL",null).create();
+    Runnable refresh=()->{
+      SatayCheckoutDiscount quote=SatayCheckoutDiscount.parse(original,discount.getText().toString());
+      cash.setEnabled(quote!=null);qr.setEnabled(quote!=null);
+      total.setText((english()?"Amount due: ":"Jumlah bayar: ")+(quote==null?"—":money(quote.netCents)));
+      error.setText(english()?"Use whole sen, less than the original total.":
+        "Isi sen dalam nombor bulat, kurang daripada jumlah asal.");
+      error.setVisibility(quote==null?View.VISIBLE:View.GONE);
+    };
+    discount.addTextChangedListener(new android.text.TextWatcher(){
+      public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+      public void onTextChanged(CharSequence s,int start,int before,int count){refresh.run();}
+      public void afterTextChanged(android.text.Editable e){}
+    });
+    cash.setOnClickListener(v->{
+      SatayCheckoutDiscount quote=SatayCheckoutDiscount.parse(original,discount.getText().toString());
+      if(quote==null)return;
+      dialog.dismiss();
+      showCashCheckout(quote.netCents,tendered->
+        completePendingPayment(scope,index,day,orderNo,id,"Tunai",quote,tendered));
+    });
+    qr.setOnClickListener(v->{
+      SatayCheckoutDiscount quote=SatayCheckoutDiscount.parse(original,discount.getText().toString());
+      if(quote==null)return;
+      dialog.dismiss();
+      showStoredQrPayment(quote.netCents,()->
+        completePendingPayment(scope,index,day,orderNo,id,"QR",quote,quote.netCents));
+    });
+    dialog.setOnShowListener(v->styleDarkDialogNow(dialog));
+    refresh.run();dialog.show();
+  }
+  String paymentReceiptFor(int[] purchased,String method,SatayCheckoutDiscount quote,int order,int tendered){
+    int[] before=qty;
+    try{qty=Arrays.copyOf(purchased,purchased.length);return receipt(method,quote.netCents,order,tendered,quote.discountCents);}
+    finally{qty=before;}
+  }
+  boolean matchesPendingPayment(JSONObject order,String day,int orderNo,String id,int original){
+    return order!=null&&!order.optBoolean("paid",false)&&!order.optBoolean("cancelled",false)
+      &&order.optInt("order")==orderNo&&day.equals(entryDay(order))
+      &&id.equals(order.optString("liveId",""))&&order.optInt("total")==original;
+  }
+  void completePendingPayment(android.content.SharedPreferences scope,int index,String day,int orderNo,
+      String id,String method,SatayCheckoutDiscount quote,int tendered){
+    JSONObject order=entries("pending_orders").optJSONObject(index);
+    if(scope!=posPrefs()||!matchesPendingPayment(order,day,orderNo,id,quote.originalCents)){
+      message("Pesanan sudah dibayar, dibatalkan atau tidak ditemui.");return;
+    }
+    if(tendered<quote.netCents||( !"Tunai".equals(method)&&!"QR".equals(method)))return;
+    Runnable finish=()->{
+      if(scope!=posPrefs()){message("Bayaran Live disimpan di cawangan asal.");return;}
+      JSONObject fresh=entries("pending_orders").optJSONObject(index);
+      if(!matchesPendingPayment(fresh,day,orderNo,id,quote.originalCents))return;
+      recordPendingSettlement(index,id,method,quote,tendered,true);
+    };
     if(!id.isEmpty()){
       if(!live.usable()){message("Tiada internet. Pembayaran belum direkod di Cloud.");return;}
-      live.paid(id,method,()->completePendingPaymentLocal(index,method,tendered));
-      return;
-    }
-    if(branchAccounts.staff()&&live.enabled()){
-      message("Order ini tiada rekod cloud. Minta Owner semak.");return;
-    }
-    completePendingPaymentLocal(index,method,tendered);
+      live.paid(id,method,quote,()->finish.run());
+    }else if(branchAccounts.staff()&&live.enabled()){
+      message("Order ini tiada rekod cloud. Minta Owner semak.");
+    }else finish.run();
   }
-  void completePendingPaymentLocal(int index,String method,int tendered){try{JSONArray pending=entries("pending_orders");JSONObject o=pending.optJSONObject(index);if(o==null||o.optBoolean("paid",false)||o.optBoolean("cancelled",false))throw new Exception();int due=o.optInt("total"),order=o.optInt("order");JSONArray q=o.optJSONArray("qty");int[] purchased=new int[names.length];for(int i=0;i<purchased.length;i++)purchased[i]=q==null?0:q.optInt(i);JSONObject sale=new JSONObject();sale.put("time",timestamp());String originalDay=entryDay(o);sale.put("businessDay",originalDay);sale.put("orderTime",o.optString("time",""));sale.put("paymentDate",date());sale.put("order",order);sale.put("total",due);sale.put("method",method);sale.put("refunded",false);sale.put("paid",true);sale.put("liveOrderId",o.optString("liveId",""));int cost=0;for(int i=0;i<purchased.length;i++)if(purchased[i]>0&&!unlimited(i))cost+=restockCost(i,purchased[i]);sale.put("costTotal",cost);JSONArray sq=new JSONArray();for(int n:purchased)sq.put(n);sale.put("qty",sq);JSONArray sales=entries("stock_sales");sales.put(sale);o.put("paid",true);o.put("paidTime",timestamp());o.put("method",method);pending.put(index,o);if(!posPrefs().edit().putString("pending_orders",pending.toString()).putString("stock_sales",sales.toString()).putInt("sales_"+originalDay,posPrefs().getInt("sales_"+originalDay,0)+due).commit())throw new IOException();String printed=paymentReceiptFor(purchased,method,due,order,tendered);playPaymentSound();draw();previewReceipt(printed,purchased,method,due,order,tendered);}catch(Exception e){message("Bayaran gagal direkod. Cuba semula.");}}
-
-  void restoreCloudPaymentLocal(int index,String method){
+  void restoreCloudPaymentLocal(int index,String id,String method,Long net,Long discount){
+    SatayCheckoutDiscount quote=SatayCheckoutDiscount.settled(net,discount);
+    if(!id.isEmpty()&&quote!=null)recordPendingSettlement(index,id,method==null?"QR":method,quote,0,false);
+  }
+  void recordPendingSettlement(int index,String id,String method,SatayCheckoutDiscount quote,
+      int tendered,boolean showReceipt){
     try{
-      JSONArray pending=entries("pending_orders");
-      JSONObject order=pending.optJSONObject(index);
-      if(order==null||order.optBoolean("paid",false)||order.optBoolean("cancelled",false))return;
-      String cloudId=order.optString("liveId","");
-      if(cloudId.isEmpty())return;
-      JSONArray sales=entries("stock_sales");
+      JSONArray pending=entries("pending_orders");JSONObject o=pending.optJSONObject(index);
+      if(o==null||o.optBoolean("paid",false)||o.optBoolean("cancelled",false)
+          ||!id.equals(o.optString("liveId",""))||quote.originalCents!=o.optInt("total"))return;
+      String originalDay=entryDay(o);
+      int due=quote.netCents,order=o.optInt("order");
+      JSONArray q=o.optJSONArray("qty"),sales=entries("stock_sales");
+      int[] purchased=new int[names.length];
+      int cost=0;
+      for(int i=0;i<purchased.length;i++){
+        purchased[i]=q==null?0:q.optInt(i);
+        if(purchased[i]>0&&!unlimited(i))cost+=restockCost(i,purchased[i]);
+      }
       boolean already=false;
-      for(int i=0;i<sales.length();i++){
-        JSONObject x=sales.optJSONObject(i);
-        if(x!=null&&cloudId.equals(x.optString("liveOrderId",""))){already=true;break;}
+      if(!id.isEmpty())for(int i=0;i<sales.length();i++){
+        JSONObject existing=sales.optJSONObject(i);
+        if(existing!=null&&id.equals(existing.optString("liveOrderId",""))){already=true;break;}
       }
-      String day=entryDay(order);
-      int cents=order.optInt("total"),orderNo=order.optInt("order");
       if(!already){
-        JSONArray quantities=order.optJSONArray("qty");
-        JSONObject sale=new JSONObject();sale.put("time",timestamp());
-        sale.put("businessDay",day);sale.put("order",orderNo);sale.put("total",cents);
-        sale.put("method",method==null?"QR":method);
-        sale.put("qty",quantities);sale.put("paid",true);sale.put("refunded",false);
-        sale.put("liveOrderId",cloudId);
-        int cost=0;
-        if(quantities!=null)for(int id=0;id<Math.min(names.length,quantities.length());id++)
-          if(!unlimited(id)&&quantities.optInt(id)>0)cost+=restockCost(id,quantities.optInt(id));
-        sale.put("costTotal",cost);sales.put(sale);
+        JSONObject sale=new JSONObject();
+        sale.put("time",timestamp());sale.put("businessDay",originalDay);
+        sale.put("orderTime",o.optString("time",""));sale.put("paymentDate",date());
+        sale.put("order",order);sale.put("total",due);sale.put("method",method);
+        sale.put("refunded",false);sale.put("paid",true);sale.put("liveOrderId",id);
+        sale.put("costTotal",cost);JSONArray quantities=new JSONArray();
+        for(int n:purchased)quantities.put(n);sale.put("qty",quantities);
+        if(quote.discountCents>0){
+          sale.put("originalTotal",quote.originalCents);sale.put("discountCents",quote.discountCents);
+        }
+        sales.put(sale);
       }
-      order.put("paid",true);order.put("paidTime",timestamp());order.put("method",method);
-      pending.put(index,order);
+      o.put("paid",true);o.put("paidTime",timestamp());o.put("method",method);o.put("total",due);
+      if(quote.discountCents>0){
+        o.put("originalTotal",quote.originalCents);o.put("discountCents",quote.discountCents);
+      }
+      pending.put(index,o);
       android.content.SharedPreferences.Editor edit=posPrefs().edit()
-        .putString("pending_orders",pending.toString())
-        .putString("stock_sales",sales.toString());
-      if(!already)edit.putInt("sales_"+day,posPrefs().getInt("sales_"+day,0)+cents);
-      if(!edit.commit())throw new IOException("Storan tak dapat ditulis");
-      draw();message("Bayaran cloud yang tertinggal berjaya dipulihkan.");
-    }catch(Exception e){message("Bayaran cloud ada tetapi rekod lokal belum pulih. Hubungi Owner.");}
+        .putString("pending_orders",pending.toString()).putString("stock_sales",sales.toString());
+      if(!already)edit.putInt("sales_"+originalDay,posPrefs().getInt("sales_"+originalDay,0)+due);
+      if(!edit.commit())throw new IOException();
+      if(showReceipt){
+        String printed=paymentReceiptFor(purchased,method,quote,order,tendered);
+        playPaymentSound();draw();
+        previewReceipt(printed,purchased,method,due,order,tendered,quote.discountCents);
+      }else{draw();message("Bayaran cloud yang tertinggal berjaya dipulihkan.");}
+    }catch(Exception e){message(id.isEmpty()?"Bayaran gagal direkod. Cuba semula.":
+      "Bayaran cloud ada tetapi rekod lokal belum pulih. Hubungi Owner.");}
   }
   void pay(){if(sum()==0){Toast.makeText(this,"Tambah menu dahulu",Toast.LENGTH_SHORT).show();return;}for(int i=0;i<qty.length;i++)if(!unlimited(i)&&qty[i]>stock(i)){message("Stok "+names[i]+" tidak cukup. Semak pesanan.");draw();return;}final int due=sum();
     showDarkChoice("PILIH BAYARAN",money(due),new String[]{"TUNAI","QR"},new int[]{blue,0xff203f61},
       which->{if(which==0)cashPayment(due);else showStoredQrPayment(due,()->completePayment("QR",due,due));});}
   int cashCents(EditText input){try{return new java.math.BigDecimal(input.getText().toString().trim()).movePointRight(2).intValueExact();}catch(Exception e){return -1;}}
-  void cashPayment(int due){LinearLayout form=col();form.setPadding(dp(20),dp(3),dp(20),0);
+  void cashPayment(int due){showCashCheckout(due,tendered->completePayment("Tunai",due,tendered));}
+  void showCashCheckout(int due,java.util.function.IntConsumer receivedCallback){LinearLayout form=col();form.setPadding(dp(20),dp(3),dp(20),0);
     add(form,text("JUMLAH BELIAN",12,muted,true),-1,-2);gap(form,2);TextView dueAmount=text(money(due),30,blue,true);add(form,dueAmount,-1,-2);gap(form,10);
     EditText received=new EditText(this);received.setSingleLine(true);received.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);received.setHint(ui("Duit pelanggan beri · contoh 50.00"));styleInput(received);add(form,received,-1,-2);gap(form,10);
     TextView change=text("Masukkan jumlah tunai diterima",17,muted,true);add(form,change,-1,-2);
     AlertDialog dialog=darkBuilder().setTitle("Bayaran tunai").setView(form).setPositiveButton("Bayaran diterima",null).setNegativeButton("Batal",null).create();
     dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button next=dialog.getButton(AlertDialog.BUTTON_POSITIVE);next.setEnabled(false);
       received.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){int tendered=cashCents(received);boolean enough=tendered>=due;next.setEnabled(enough);change.setText(ui(enough?"BAKI PULANGAN  "+money(tendered-due):tendered<0?"Masukkan jumlah tunai diterima":"Tunai belum cukup · kurang "+money(due-tendered)));change.setTextColor(enough?blue:muted);}public void afterTextChanged(android.text.Editable value){}});
-      next.setOnClickListener(view->{int tendered=cashCents(received);if(tendered<due){message("Tunai diterima tidak mencukupi");return;}dialog.dismiss();completePayment("Tunai",due,tendered);});});dialog.show();}
+      next.setOnClickListener(view->{int tendered=cashCents(received);if(tendered<due){message("Tunai diterima tidak mencukupi");return;}dialog.dismiss();receivedCallback.accept(tendered);});});dialog.show();}
   void showStoredQrPayment(int due,Runnable markPaid){
     if(!sharedPaymentQr.hasQr()){
       message("QR kedai belum tersedia. Minta Owner tambah gambar di Tetapan → QR Kedai.");
@@ -2703,7 +2897,8 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     dialog.setOnShowListener(v->styleDarkDialogNow(dialog));dialog.show();
   }
   String line(String left,String right){left=ui(left);right=ui(right);int spaces=Math.max(1,32-left.length()-right.length());return left+String.format(Locale.US,"%"+spaces+"s","")+right+"\n";}
-  String receipt(String method,int due,int order,int tendered){StringBuilder b=new StringBuilder();
+  String receipt(String method,int due,int order,int tendered){return receipt(method,due,order,tendered,0);}
+  String receipt(String method,int due,int order,int tendered,int discountCents){StringBuilder b=new StringBuilder();
     String shopName=posPrefs().getString("shop_name","SATAY CORNER");
     b.append(centerReceipt(shopName));
     String phone=posPrefs().getString("receipt_phone","");if(!phone.isEmpty())b.append("       Tel: ").append(phone).append("\n");
@@ -2712,7 +2907,10 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
       .append("--------------------------------\n").append(line("No. resit",String.format(Locale.US,"#%04d",order)))
       .append(line("Tarikh",new SimpleDateFormat("dd/MM/yy HH:mm",Locale.US).format(new Date()))).append("--------------------------------\n");
     for(int i=0;i<qty.length;i++)if(qty[i]>0){b.append(names[i]).append("\n");b.append(line("  "+qty[i]+" x "+money(prices[i]),money(qty[i]*prices[i])));}
-    b.append("--------------------------------\n").append(line("JUMLAH",money(due))).append(line("BAYAR",method));
+    b.append("--------------------------------\n");
+    if(discountCents>0)b.append(line(english()?"SUBTOTAL":"JUMLAH ASAL",money(due+discountCents)))
+      .append(line(english()?"DISCOUNT":"DISKAUN","-"+money(discountCents)));
+    b.append(line("JUMLAH",money(due))).append(line("BAYAR",method));
     if("Tunai".equals(method))b.append(line("TUNAI DITERIMA",money(tendered))).append(line("BAKI PULANGAN",money(tendered-due)));
     return b
       .append("================================\n       TERIMA KASIH!\n   Sila datang lagi.\n").append(ownerReceipt()).append("\n\n").toString();}
@@ -2795,6 +2993,9 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     r.addView(left,new LinearLayout.LayoutParams(0,-2,1));add(r,right,-2,-2);add(sheet,r,-1,-2);
   }
   void previewReceipt(String printed,int[] purchased,String method,int due,int order,int tendered){
+    previewReceipt(printed,purchased,method,due,order,tendered,0);
+  }
+  void previewReceipt(String printed,int[] purchased,String method,int due,int order,int tendered,int discountCents){
     // Customer receipt uses the same printer-paper preview language as supplier receipts.
     LinearLayout previewFrame=col();previewFrame.setPadding(dp(12),dp(4),dp(12),dp(8));previewFrame.setBackground(shape(cream,20));
     ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setFillViewport(true);previewFrame.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
@@ -2813,7 +3014,12 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     receiptRule(sheet);
     for(int i=0;i<purchased.length;i++)if(purchased[i]>0){receiptRowLight(sheet,names[i],money(prices[i]*purchased[i]),false);
       TextView details=text(purchased[i]+" × "+money(prices[i]),11,receiptMuted,false);add(sheet,details,-1,-2);gap(sheet,10);}
-    receiptRule(sheet);receiptRowLight(sheet,"JUMLAH",money(due),true);gap(sheet,8);
+    receiptRule(sheet);
+    if(discountCents>0){
+      receiptRowLight(sheet,english()?"Subtotal":"Jumlah asal",money(due+discountCents),false);
+      receiptRowLight(sheet,english()?"Discount":"Diskaun","-"+money(discountCents),false);
+    }
+    receiptRowLight(sheet,"JUMLAH",money(due),true);gap(sheet,8);
     receiptRowLight(sheet,"Kaedah bayaran",method,false);if("Tunai".equals(method)){gap(sheet,6);receiptRowLight(sheet,"Tunai diterima",money(tendered),false);gap(sheet,6);receiptRowLight(sheet,"BAKI PULANGAN",money(tendered-due),true);}receiptRule(sheet);
     TextView thanks=text("TERIMA KASIH · SILA DATANG LAGI",12,receiptMuted,true);thanks.setGravity(Gravity.CENTER);add(sheet,thanks,-1,-2);
     String owner=ownerDisplay();if(!owner.isEmpty()){gap(sheet,8);TextView owned=text("DIMILIKI OLEH : "+owner,10,receiptMuted,true);owned.setGravity(Gravity.CENTER);add(sheet,owned,-1,-2);}

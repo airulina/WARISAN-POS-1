@@ -46,7 +46,7 @@ assert.match(pay,/if\(sold<=0\)/);
 assert.doesNotMatch(pay,/live\./);
 assert.match(pay,/putString\("stock_sales"/);
 assert.match(pay,/putString\("stock_distribution"/);
-assert.match(main,/source.setVisibility\(View.GONE\)/);
+assert.doesNotMatch(main,/source.setVisibility\(View.GONE\)|void editMenuSource\(/);
 assert.doesNotMatch(main,/action\("Pilih sumber menu/);
 assert.match(main,/setStoreLogo\(logo\)/);
 assert.match(main,/sharedPaymentQr.attach/);

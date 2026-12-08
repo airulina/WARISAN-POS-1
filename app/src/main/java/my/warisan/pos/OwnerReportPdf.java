@@ -62,15 +62,7 @@ final class OwnerReportPdf {
       days.put(entry.getKey(),entry.getValue());
       total.add(entry.getValue());
     }
-    final int sale,cost,operating,profit;
-    final int[] sold;
-    if(local){
-      sale=host.saleTotalBetween(from,to);
-      cost=host.productCostBetween(from,to);
-      operating=localExpense(host,from,to);
-      profit=sale-cost-operating;
-      sold=host.soldNetBetween(from,to);
-    }else{sale=0;cost=0;operating=0;profit=0;sold=new int[0];}
+    final int[] sold=local?host.soldNetBetween(from,to):new int[0];
     final String[] names=host.names.clone();
     WarisanPrinting.print(host,"SATAY CORNER · "+name+" · "+period, out->{
       PDF_ENGLISH.set(host.english());
@@ -79,24 +71,13 @@ final class OwnerReportPdf {
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(595,842,1).create());
         Canvas c=page.getCanvas();c.drawColor(Color.WHITE);
-        header(c,p,name,monthTitle,"LAPORAN KEWANGAN & GRAF JUALAN");
+        header(c,p,name,monthTitle,"LAPORAN & GRAF JUALAN");
         card(c,p,40,128,248,79,"JUMLAH JUALAN",money(total.sales),BLUE);
         card(c,p,306,128,248,79,"TRANSAKSI",String.valueOf(total.transactions),NAVY);
         card(c,p,40,222,248,79,"TUNAI",money(total.cash),NAVY);
         card(c,p,306,222,248,79,"QR / DUITNOW",money(total.qr),GOLD);
         title(c,p,"GRAF JUALAN MENGIKUT HARI",40,333,14,NAVY);
         drawSalesChart(c,p,days,period,40,352,515,214);
-        if(local){
-          title(c,p,"KOS & UNTUNG POS TEMPATAN",40,607,14,NAVY);
-          card(c,p,40,623,248,66,"KOS PRODUK",money(cost),NAVY);
-          card(c,p,306,623,248,66,"BELANJA OPERASI",money(operating),NAVY);
-          card(c,p,40,699,248,66,"JUALAN TEMPATAN",money(sale),BLUE);
-          card(c,p,306,699,248,66,"UNTUNG TEMPATAN",money(profit),GOLD);
-          note(c,p,"Kos/untung: rekod pada telefon branch aktif sahaja; bukan untung keseluruhan Cloud.",40,793);
-        }else{
-          note(c,p,"Kos dan untung branch lain belum diselaraskan daripada telefon branch tersebut.",40,624);
-          note(c,p,"Tidak memaparkan RM0 kerana data kos branch ini belum disahkan.",40,643);
-        }
         note(c,p,"Rekod Live dan rekod lama digabung mengikut tarikh tanpa menggandakan resit Live.",40,817);
         pdf.finishPage(page);
         int pageNo=2;
