@@ -41,7 +41,7 @@ final class LiveBranchStore {
   private String activeKey="",activeDay="";
   private volatile boolean enabled=false,serverConfirmed=false,busy=false,inventoryChecked=false;
   private volatile List<Long> cloudStock=new ArrayList<>();
-  private volatile long daySales=0,dayCash=0,dayQr=0,dayTransactions=0;
+  private volatile long daySales=0,dayCash=0,dayQr=0,dayTransactions=0,dayPlatform=0;
   // Snapshot of PAID (not pending/refunded) orders from ALL devices in this branch.
   private volatile long[] dayPaidUnits=new long[0];
   private volatile boolean dayPaidUnitsConfirmed=false;
@@ -62,6 +62,7 @@ final class LiveBranchStore {
   long sales(){return daySales;}
   long cash(){return dayCash;}
   long qr(){return dayQr;}
+  long platformSales(){return dayPlatform;}
   long transactions(){return dayTransactions;}
   boolean soldQuantitiesConfirmed(){return enabled()&&dayPaidUnitsConfirmed;}
   // The on-device paid sales report remains a clearly labelled fallback while
@@ -177,7 +178,7 @@ final class LiveBranchStore {
     if(newDay.equals(activeDay))return;
     if(dayListener!=null)dayListener.remove();
     if(orderListener!=null){orderListener.remove();orderListener=null;}
-    activeDay=newDay;daySales=0;dayCash=0;dayQr=0;dayTransactions=0;
+    activeDay=newDay;daySales=0;dayCash=0;dayQr=0;dayTransactions=0;dayPlatform=0;
     dayPaidUnits=new long[0];dayPaidUnitsConfirmed=false;
     String key=activeKey,selected=newDay;
     dayListener=daily(selected).addSnapshotListener((snap,error)->{
@@ -185,6 +186,7 @@ final class LiveBranchStore {
       Long sale=snap.getLong("sales"),cash=snap.getLong("cash"),qr=snap.getLong("qr"),tx=snap.getLong("transactions");
       daySales=sale==null?0:sale;dayCash=cash==null?0:cash;
       dayQr=qr==null?0:qr;dayTransactions=tx==null?0:tx;
+      Long platforms=snap.getLong(SatayDelivery.TOTAL);dayPlatform=platforms==null?0:platforms;
       if(host.activePage==12||host.activePage==13)host.draw();
     });
     // Owner's existing local report also receives confirmed sales from workers.
@@ -359,7 +361,7 @@ final class LiveBranchStore {
         if(current==null||!cloudId.equals(current.optString("liveId","")))return;
         String state=doc.getString("status");
         if("PAID".equals(state)){
-          host.restoreCloudPaymentLocal(index,cloudId,doc.getString("method"),doc.getLong("total"),doc.getLong("discountCents"));
+          host.restoreCloudPaymentLocal(index,cloudId,doc.getString("method"),doc.getLong("total"),doc.getLong("discountCents"),doc.getString(SatayDelivery.EXPECTED));
         }else if("CANCELLED".equals(state))host.cancelPendingLocally(index);
       });
     }
@@ -649,9 +651,11 @@ final class LiveBranchStore {
     }).addOnSuccessListener(v->{busy=false;onSuccess.apply();})
       .addOnFailureListener(e->{busy=false;host.message("Batal Live gagal: "+e.getMessage());});
   }
-  void paid(String id,String method,SatayCheckoutDiscount quote,SaveIntent saveIntent,Done onSuccess){
+  void paid(String id,String method,SatayCheckoutDiscount quote,String expected,SaveIntent saveIntent,Done onSuccess){
     if(!usable()||busy){host.message("Live offline. Bayaran belum direkod. Jangan tekan berulang kali.");return;}
-    if(quote==null||(!"Tunai".equals(method)&&!"QR".equals(method)))return;
+    boolean platform=SatayDelivery.isPlatform(method);
+    if(quote==null||(!"Tunai".equals(method)&&!"QR".equals(method)&&!platform)
+      ||(platform&&!accounts.owner()))return;
     if(!saveIntent.save()){host.message("Status pesanan belum dapat disimpan. Bayaran belum direkod.");return;}
     android.content.SharedPreferences scope=host.posPrefs();
     busy=true;DocumentReference ref=orders(id);
@@ -675,7 +679,12 @@ final class LiveBranchStore {
       long qr=reportData.exists()&&reportData.getLong("qr")!=null?reportData.getLong("qr"):0;
       long count=reportData.exists()&&reportData.getLong("transactions")!=null?reportData.getLong("transactions"):0;
       totals.put("sales",sales+value);totals.put("cash",cash+("Tunai".equals(method)?value:0L));
-      totals.put("qr",qr+("Tunai".equals(method)?0L:value));
+      totals.put("qr",qr+(SatayDelivery.isDirectQr(method)?value:0L));
+      if(platform){
+        String field=SatayDelivery.field(method);
+        totals.put(field,platformAmount(reportData,field)+value);
+        totals.put(SatayDelivery.TOTAL,platformAmount(reportData,SatayDelivery.TOTAL)+value);
+      }
       totals.put("transactions",count+1);totals.put("businessDay",orderDay);
       totals.put("lastPaymentId",id);
       totals.put("updatedAt",FieldValue.serverTimestamp());
@@ -683,6 +692,7 @@ final class LiveBranchStore {
       Map<String,Object> settlement=new HashMap<>();
       settlement.put("status","PAID");settlement.put("method",method);
       settlement.put("paidAt",FieldValue.serverTimestamp());
+      if(platform)settlement.put(SatayDelivery.EXPECTED,expected);
       if(quote.discountCents>0){
         settlement.put("total",value);settlement.put("originalTotal",original);
         settlement.put("discountCents",(long)quote.discountCents);
@@ -698,6 +708,9 @@ final class LiveBranchStore {
       }
     })
       .addOnFailureListener(e->{busy=false;host.message("Bayaran Live gagal: "+e.getMessage());});
+  }
+  private static long platformAmount(DocumentSnapshot day,String field){
+    Long value=day.exists()?day.getLong(field):null;return value==null?0:value;
   }
   void addStock(int item,int count,Done onSuccess){
     if(!accounts.owner()||!usable()||busy){
@@ -924,7 +937,15 @@ final class LiveBranchStore {
       Map<String,Object> report=new HashMap<>();
       report.put("sales",sales-total);
       report.put("cash",Math.max(0,cash-("Tunai".equals(method)?total:0)));
-      report.put("qr",Math.max(0,qr-("Tunai".equals(method)?0:total)));
+      report.put("qr",Math.max(0,qr-(SatayDelivery.isDirectQr(method)?total:0)));
+      if(SatayDelivery.isPlatform(method)){
+        if(!accounts.owner())throw new IllegalStateException("Refund platform hanya untuk Owner");
+        String field=SatayDelivery.field(method);
+        long channel=platformAmount(today,field), platform=platformAmount(today,SatayDelivery.TOTAL);
+        if(channel<total||platform<total)throw new IllegalStateException("Jumlah platform tak sepadan");
+        report.put(field,channel-total);
+        report.put(SatayDelivery.TOTAL,platform-total);
+      }
       report.put("lastRefundId",cloudId);report.put("updatedAt",FieldValue.serverTimestamp());
       tx.set(dayRef,report,com.google.firebase.firestore.SetOptions.merge());
       tx.update(orderRef,"status","REFUNDED","refundApprovalId",approvalId,

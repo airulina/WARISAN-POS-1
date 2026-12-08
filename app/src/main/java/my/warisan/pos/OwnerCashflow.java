@@ -47,17 +47,32 @@ final class OwnerCashflow {
 
   static final class Day {
     long sales, cash, qr, transactions, unknown;
+    long platformSales,grabFoodSales,shopeeFoodSales,misiDeliverySales;
     boolean cloud,hasLocalSupplement;
     Day(){}
-    Day(long s,long c,long q,long t,boolean isCloud){
-      sales=s;cash=c;qr=q;transactions=t;cloud=isCloud;
-      unknown=Math.max(0,s-c-q);
+    Day(long s,long c,long q,long t,boolean isCloud){this(s,c,q,t,isCloud,0,0,0,0);}
+    Day(long s,long c,long q,long t,boolean isCloud,long platforms,long grab,long shopee,long misi){
+      sales=Math.max(0,s);transactions=t;cloud=isCloud;
+      long[] parts=SataySalesSeries.parts(s,c,q,platforms);
+      cash=parts[0];qr=parts[1];platformSales=parts[2];unknown=parts[3];
+      long[] providers=SataySalesSeries.providerParts(platformSales,grab,shopee,misi);
+      grabFoodSales=providers[0];shopeeFoodSales=providers[1];misiDeliverySales=providers[2];
+    }
+    long[] parts(){return SataySalesSeries.parts(sales,cash,qr,platformSales);}
+    void recordPlatform(int index,long value){
+      platformSales+=value;
+      if(index==0)grabFoodSales+=value;
+      if(index==1)shopeeFoodSales+=value;
+      if(index==2)misiDeliverySales+=value;
     }
     void add(Day other){
-      sales+=other.sales;cash+=other.cash;qr+=other.qr;
+      sales+=other.sales;cash+=other.cash;qr+=other.qr;platformSales+=other.platformSales;
+      grabFoodSales+=other.grabFoodSales;shopeeFoodSales+=other.shopeeFoodSales;
+      misiDeliverySales+=other.misiDeliverySales;
       transactions+=other.transactions;unknown+=other.unknown;
     }
   }
+
   static final class BranchRow {
     final String id,name,status;
     final boolean archived;
@@ -78,7 +93,8 @@ final class OwnerCashflow {
       TreeMap<String,Day> merged=new TreeMap<>(local);
       for(Map.Entry<String,Day> entry:remote.entrySet()){
         Day src=entry.getValue();
-        Day day=new Day(src.sales,src.cash,src.qr,src.transactions,true);
+        Day day=new Day(src.sales,src.cash,src.qr,src.transactions,true,
+          src.platformSales,src.grabFoodSales,src.shopeeFoodSales,src.misiDeliverySales);
         Day legacy=legacyOnly.get(entry.getKey());
         if(legacy!=null){
           day.add(legacy);
@@ -262,8 +278,11 @@ final class OwnerCashflow {
               row.remote.clear();
               row.cache=days.getMetadata().isFromCache();
               for(DocumentSnapshot d:days.getDocuments()){
+                long grab=value(d,"grabFoodSales"),shopee=value(d,"shopeeFoodSales"),
+                  misi=value(d,"misiDeliverySales");
+                long platforms=value(d,"platformSales");
                 row.remote.put(d.getId(),new Day(value(d,"sales"),value(d,"cash"),
-                  value(d,"qr"),value(d,"transactions"),true));
+                  value(d,"qr"),value(d,"transactions"),true,platforms,grab,shopee,misi));
               }
               row.seen=true;
               redrawIfVisible();
@@ -311,12 +330,15 @@ final class OwnerCashflow {
         if(legacyOnly&&!receipt.optString("liveOrderId","").isEmpty())continue;
         String day=host.entryDay(receipt);
         if(day.compareTo(from)<0||day.compareTo(to)>0)continue;
-        long value=host.saleTotal(receipt);
+        long value=Math.max(0,host.saleTotal(receipt));
         Day d=result.get(day);
         if(d==null){d=new Day();result.put(day,d);}
         d.sales+=value;d.transactions++;
+        String method=receipt.optString("method",receipt.optString("paymentMethod",""));
+        int platform=SatayDelivery.index(method);
         int kind=host.paymentKind(receipt); // QR/Bank/TnG/Touch/Online as in old POS
-        if(kind==1)d.cash+=value;
+        if(platform>=0||kind==4)d.recordPlatform(platform,value);
+        else if(kind==1)d.cash+=value;
         else if(kind==2)d.qr+=value;
         else d.unknown+=value;
       }
@@ -464,13 +486,29 @@ final class OwnerCashflow {
       String date=e.getKey();if(date.compareTo(from)<0||date.compareTo(to)>0)continue;
       Day src=e.getValue(),daily=result.get(date);
       if(daily==null){daily=new Day();result.put(date,daily);}
-      long[] p=SataySalesSeries.parts(src.sales,src.cash,src.qr);
-      daily.add(new Day(p[0]+p[1]+p[2],p[0],p[1],src.transactions,src.cloud));
+      daily.add(new Day(src.sales,src.cash,src.qr,src.transactions,src.cloud,
+        src.platformSales,src.grabFoodSales,src.shopeeFoodSales,src.misiDeliverySales));
     }
     return result;
   }
   private Day dashboardTotal(Map<String,Day> days){
     Day total=new Day();for(Day day:days.values())total.add(day);return total;
+  }
+  private void platformBreakdown(LinearLayout box,Day day){
+    if(day.platformSales<=0)return;
+    host.gap(box,7);
+    salesLine(box,tr("Platform sales","Jualan platform"),rm(day.platformSales),SataySalesCharts.platform(host),14);
+    host.gap(box,5);
+    long[] provider=SataySalesSeries.providerParts(day.platformSales,day.grabFoodSales,
+      day.shopeeFoodSales,day.misiDeliverySales);
+    String[] label={"GrabFood","ShopeeFood","MISI Delivery",tr("Unspecified platform","Platform tidak dinyatakan")};
+    for(int i=0;i<provider.length;i++)if(provider[i]>0){
+      host.add(box,host.text(label[i]+" · "+rm(provider[i]),12,host.muted,false),-1,-2);
+      host.gap(box,3);
+    }
+  }
+  private String platformLabel(Day day){
+    return day.platformSales>0?" · "+tr("Platform ","Platform ")+rm(day.platformSales):"";
   }
   void drawOverview(){
     if(!accounts.owner()){host.heading("Akses Owner","Laporan semua cawangan hanya untuk Owner.");return;}
@@ -512,25 +550,28 @@ final class OwnerCashflow {
     host.action(label+"  ▾",()->host.pickDay(tr("Select sales date","Pilih tarikh jualan"),day,value->{
       host.selectedCashDay=value;host.selectedMonth=value.substring(0,7);host.draw();
     }));
+    host.action(tr("Platform payments not yet deposited","Bayaran platform belum masuk bank"),
+      ()->host.showDeliveryLedger());
     if(!ready()){dataMessage();return;}
     duplicatedDataWarning();
     TreeMap<String,Day> days=dashboardDays(scope,from,to);
     Day total=dashboardTotal(days);
-    final long[] split=SataySalesSeries.parts(total.sales,total.cash,total.qr);
-    final int[] colors={SataySalesCharts.cash(host),SataySalesCharts.qr(host),SataySalesCharts.other(host)};
-    String[] methods={tr("Cash","Tunai"),"QR / DuitNow",tr("Unclassified","Belum dikelaskan")};
+    final long[] split=total.parts();
+    final int[] colors={SataySalesCharts.cash(host),SataySalesCharts.qr(host),
+      SataySalesCharts.platform(host),SataySalesCharts.other(host)};
+    String[] methods={tr("Cash","Tunai"),"QR / DuitNow","Platform",tr("Unclassified","Belum dikelaskan")};
     LinearLayout summary=salesCard();
     host.add(summary,host.text(tr("TOTAL SALES","JUMLAH JUALAN"),13,host.gold,true),-1,-2);
     host.gap(summary,5);
     host.add(summary,host.text(rm(total.sales),30,host.ink,true),-1,-2);
-    host.gap(summary,5);host.add(summary,host.text(tr("Received sales","Jualan diterima"),12,host.muted,false),-1,-2);
+    host.gap(summary,5);host.add(summary,host.text(tr("Includes platform sales; bank payouts tracked separately.","Termasuk jualan platform; bayaran masuk bank direkod berasingan."),12,host.muted,false),-1,-2);
     LinearLayout circle=host.row(),legend=host.col();
     SataySalesCharts donut=new SataySalesCharts(host,split,rm(total.sales));
     donut.setContentDescription(tr("Payment breakdown","Pecahan bayaran"));
     circle.addView(donut,new LinearLayout.LayoutParams(0,host.dp(143),.88f));
     circle.addView(legend,new LinearLayout.LayoutParams(0,-2,1.12f));
-    for(int i=0;i<3;i++){
-      if(i==2&&split[i]==0)continue;
+    for(int i=0;i<split.length;i++){
+      if(i>=2&&split[i]==0)continue;
       String pct=total.sales<=0?"":String.format(Locale.US,"  %.0f%%",100d*split[i]/total.sales);
       host.add(legend,host.text("● "+methods[i]+pct,12,colors[i],true),-1,-2);
       TextView amount=host.text(rm(split[i]),17,host.ink,true);
@@ -538,22 +579,29 @@ final class OwnerCashflow {
       host.add(legend,amount,-1,-2);host.gap(legend,8);
     }
     host.add(summary,circle,-1,-2);
-    host.add(summary,host.text(split[2]>0?tr("Cash + QR + unclassified = total","Tunai + QR + belum dikelaskan = jumlah"):
-      tr("Cash + QR = total sales","Tunai + QR = jumlah jualan"),11,host.muted,false),-1,-2);
+    platformBreakdown(summary,total);
     finishSalesCard(summary);
 
     LinearLayout graph=salesCard();
     host.add(graph,host.text(tr("Sales by day","Jualan ikut hari"),19,host.ink,true),-1,-2);
     host.gap(graph,5);
-    LinearLayout key=host.row();
-    for(int i=0;i<3;i++)if(i<2||split[i]>0){
-      TextView k=host.text("● "+methods[i],11,colors[i],true);k.setPadding(0,0,host.dp(9),0);host.add(key,k,-2,-2);
+    for(int start=0;start<split.length;start+=2){
+      LinearLayout key=host.row();boolean present=false;
+      for(int i=start;i<Math.min(split.length,start+2);i++)if(i<2||split[i]>0){
+        TextView k=host.text("● "+methods[i],11,colors[i],true);
+        k.setPadding(0,0,host.dp(9),0);host.add(key,k,-2,-2);present=true;
+      }
+      if(present)host.add(graph,key,-1,-2);
     }
-    host.add(graph,key,-1,-2);
     List<String> dates=SataySalesSeries.days(from,to);
     SataySalesCharts chart=new SataySalesCharts(host,dates,days);
     StringBuilder dayAmounts=new StringBuilder();
-    for(String date:dates){Day value=days.get(date);dayAmounts.append(date).append(" · ").append(rm(value==null?0:value.sales)).append("\n");}
+    for(String date:dates){
+      Day value=days.get(date);
+      dayAmounts.append(date).append(" · ").append(rm(value==null?0:value.sales));
+      if(value!=null)dayAmounts.append(platformLabel(value));
+      dayAmounts.append("\n");
+    }
     chart.setContentDescription(tr("Daily sales; tap for amounts","Jualan harian; tekan untuk jumlah"));
     chart.setOnClickListener(v->host.darkBuilder().setTitle(tr("Sales by day","Jualan ikut hari"))
       .setMessage(dayAmounts.toString()).setPositiveButton(tr("Close","Tutup"),null).show());
@@ -712,7 +760,8 @@ final class OwnerCashflow {
     for(int i=0;i<Math.min(100,receipts.size());i++){
       SalesReceipt r=receipts.get(i);LinearLayout box=salesCard();
       String payment=r.method.trim().toLowerCase(Locale.ROOT);
-      int color=qrMethod(r.method)?SataySalesCharts.qr(host):
+      boolean platform=SatayDelivery.index(r.method)>=0;
+      int color=platform?SataySalesCharts.platform(host):qrMethod(r.method)?SataySalesCharts.qr(host):
         payment.contains("tunai")||payment.contains("cash")?SataySalesCharts.cash(host):SataySalesCharts.other(host);
       salesLine(box,r.id,rm(r.total),color,15);host.gap(box,6);
       host.add(box,host.text(r.date+" · "+r.clock+" · "+r.method,12,host.muted,false),-1,-2);
@@ -721,7 +770,8 @@ final class OwnerCashflow {
       box.setOnClickListener(v->host.darkBuilder().setTitle(tr("Receipt ","Resit ")+r.id)
         .setMessage(r.branch+"\n"+r.date+" · "+r.clock+" · "+r.method+"\n\n"+
           (r.items.isEmpty()?tr("Item quantities unavailable","Butiran kuantiti tidak tersedia"):r.items)
-          +"\n\n"+tr("Amount received: ","Jumlah diterima: ")+rm(r.total))
+          +"\n\n"+(platform?tr("Platform sale: ","Jualan platform: "):
+            tr("Amount received: ","Jumlah diterima: "))+rm(r.total))
         .setPositiveButton(tr("Close","Tutup"),null).show());
       host.gap(content,7);host.add(content,box,-1,-2);
     }
@@ -788,6 +838,7 @@ final class OwnerCashflow {
     host.metric(methods,"TUNAI",rm(total.cash),host.ink,null);
     host.metric(methods,"QR / DUITNOW",rm(total.qr),host.blue,null);
     host.add(host.body,methods,-1,-2);host.gap(host.body,10);
+    platformBreakdown(host.body,total);
     if(total.unknown>0)
       host.add(host.body,host.text("BAYARAN TIDAK DIKELASKAN: "+rm(total.unknown),
         12,host.gold,true),-1,-2);
@@ -823,7 +874,7 @@ final class OwnerCashflow {
     for(Map.Entry<String,Day> entry:overallDays().descendingMap().entrySet()){
       Day d=entry.getValue();
       host.add(host.body,host.text(entry.getKey()+"  ·  "+rm(d.sales)+
-        "  ·  Tunai "+rm(d.cash)+"  ·  QR "+rm(d.qr),12,host.ink,false),-1,-2);
+        "  ·  Tunai "+rm(d.cash)+"  ·  QR "+rm(d.qr)+platformLabel(d),12,host.ink,false),-1,-2);
       host.gap(host.body,4);
     }
     dataMessage();
@@ -882,6 +933,7 @@ final class OwnerCashflow {
     host.metric(pay,"QR / DUITNOW  ›",rm(total.qr),host.blue,
       ()->showQrHistory(chosen));
     host.add(host.body,pay,-1,-2);host.gap(host.body,9);
+    platformBreakdown(host.body,total);
     if(total.unknown>0)
       host.add(host.body,host.text(
         host.english()?"Uncategorized payments: "+rm(total.unknown)+
@@ -993,6 +1045,7 @@ final class OwnerCashflow {
     host.metric(payment,"QR / DUITNOW",rm(total.qr),host.gold,
       ()->showQrHistory(chosen));
     host.add(host.body,payment,-1,-2);host.gap(host.body,8);
+    platformBreakdown(host.body,total);
     LinearLayout counts=host.row();
     host.metric(counts,"JUMLAH TRANSAKSI",String.valueOf(total.transactions),
       host.blue,null);
@@ -1073,7 +1126,7 @@ final class OwnerCashflow {
           (figures.hasLocalSupplement?"Live + Rekod Lama":"Live"):"Rekod Lama";
         android.widget.TextView itemRow=host.text(
           dayDate+"     "+rm(figures.sales)+"\n"+kind+
-          "   ·   Tunai "+rm(figures.cash)+"   ·   QR "+rm(figures.qr),
+          "   ·   Tunai "+rm(figures.cash)+"   ·   QR "+rm(figures.qr)+platformLabel(figures),
           12,host.ink,false);
         itemRow.setPadding(host.dp(12),host.dp(11),host.dp(10),host.dp(11));
         itemRow.setBackground(host.shape(host.surface,10));
@@ -1094,6 +1147,10 @@ final class OwnerCashflow {
       .append("Jumlah Jualan: ").append(rm(total.sales)).append("\n")
       .append("Tunai: ").append(rm(total.cash)).append("\n")
       .append("QR/DuitNow: ").append(rm(total.qr)).append("\n")
+      .append("Jualan platform: ").append(rm(total.platformSales)).append("\n")
+      .append("  GrabFood: ").append(rm(total.grabFoodSales)).append("\n")
+      .append("  ShopeeFood: ").append(rm(total.shopeeFoodSales)).append("\n")
+      .append("  MISI Delivery: ").append(rm(total.misiDeliverySales)).append("\n")
       .append("Belum dikelaskan: ").append(rm(total.unknown)).append("\n")
       .append("Transaksi: ").append(total.transactions).append("\n")
       .append("-------------------------------\n");
@@ -1102,6 +1159,7 @@ final class OwnerCashflow {
       b.append(item.getKey()).append(" : ").append(rm(d.sales)).append("\n")
         .append("  Tunai ").append(rm(d.cash))
         .append("  QR ").append(rm(d.qr))
+        .append("  Platform ").append(rm(d.platformSales))
         .append("  TX ").append(d.transactions)
         .append("  ")
         .append(d.cloud?"Live":"Lama")
@@ -1249,6 +1307,7 @@ final class OwnerCashflow {
     host.darkBuilder().setTitle("Jualan "+branchName+" · "+day)
       .setMessage("Jumlah jualan: "+rm(value.sales)+
         "\nTunai: "+rm(value.cash)+"\nQR: "+rm(value.qr)+
+        "\nJualan platform: "+rm(value.platformSales)+
         "\nTransaksi: "+value.transactions+
         "\nBelum dikelaskan: "+rm(value.unknown)+
         "\nSumber: "+(value.cloud?"Firebase Live":"Rekod lama telefon Owner")+

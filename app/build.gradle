@@ -12,9 +12,9 @@ android {
         minSdk 23
         targetSdk 35
         // Satay Corner rebrand and update check; data and package identity preserved.
-        // Higher code allows installation over v3.46.18 (code 69).
-        versionCode 70
-        versionName '3.46.19'
+        // Higher code allows installation over v3.46.19 (code 70).
+        versionCode 71
+        versionName '3.46.20'
     }
 
     signingConfigs {

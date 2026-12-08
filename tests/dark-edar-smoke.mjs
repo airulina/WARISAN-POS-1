@@ -21,12 +21,12 @@ const records=[
   {source:'pos',method:'Tunai',total:900,businessDay:'2026-11-08'}
 ];
 const ctx=vm.createContext({entries:()=>Object.assign(records.map(wrap),{optJSONObject(i){return this[i];}}),
- entryDay:e=>e.businessDay,saleTotal:e=>e.total});
+ entryDay:e=>e.businessDay,saleTotal:e=>e.total,SatayDelivery:{isPlatform:m=>["GrabFood","ShopeeFood","MISI Delivery"].includes(m)}});
 vm.runInContext(`String.prototype.equals=function(s){return String(this)===s;};
  String.prototype.isEmpty=function(){return this.length===0;};
  function paymentKind(e){${classifier}};
  function localEdarSupplement(day,kind,count){${supplement}};`,ctx);
-for(const [method,kind] of [['Edar',1],['Tunai',1],['cash',1],['QR',2],['DuitNow',2],['Bank',2],['',0]]){
+for(const [method,kind] of [['Edar',1],['Tunai',1],['cash',1],['QR',2],['DuitNow',2],['Bank',2],['GrabFood',4],['ShopeeFood',4],['MISI Delivery',4],['',0]]){
  ctx.e=wrap({method});assert.equal(vm.runInContext('paymentKind(e)',ctx),kind,method);
 }
 assert.equal(vm.runInContext('localEdarSupplement("2026-11-08",0,false)',ctx),800);
@@ -34,7 +34,7 @@ assert.equal(vm.runInContext('localEdarSupplement("2026-11-08",1,false)',ctx),60
 assert.equal(vm.runInContext('localEdarSupplement("2026-11-08",2,false)',ctx),200);
 assert.equal(vm.runInContext('localEdarSupplement("2026-11-08",0,true)',ctx),2);
 assert.equal(vm.runInContext('localEdarSupplement("2026-11-07",1,false)',ctx),500);
-assert.match(main,/checkedCloudCents\(live.sales\(\)\+localEdarSupplement\(day,0,false\)\)/);
+assert.match(main,/checkedCloudCents\(live.sales\(\)\+localEdarSupplement\(day,0,false\)\+localDeliveryOnly\(day,false\)\)/);
 assert.match(main,/checkedCloudCents\(live.cash\(\)\+localEdarSupplement\(day,1,false\)\)/);
 assert.match(main,/checkedCloudCents\(live.qr\(\)\+localEdarSupplement\(day,2,false\)\)/);
 // EDAR's only publisher remains the local atomic paid ledger; Cloud order sales

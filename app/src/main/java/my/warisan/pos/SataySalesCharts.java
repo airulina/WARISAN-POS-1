@@ -18,12 +18,13 @@ final class SataySalesCharts extends View {
 
   static int cash(MainActivity h){return h.themeLight?0xff865807:0xffF6BF54;}
   static int qr(MainActivity h){return h.themeLight?0xff087462:0xff65E0CC;}
+  static int platform(MainActivity h){return h.themeLight?0xff135EAC:0xff88BBFF;}
   static int other(MainActivity h){return h.themeLight?0xff674990:0xffD4B4FF;}
   SataySalesCharts(MainActivity h,long[] parts,String text) {this(h,parts,text,null,null);}
   SataySalesCharts(MainActivity h,List<String> d,Map<String,OwnerCashflow.Day> v) {this(h,null,null,d,v);}
   private SataySalesCharts(MainActivity h,long[] r,String l,List<String>d,Map<String,OwnerCashflow.Day>v){
     super(h);host=h;ring=r;label=l;dates=d;values=v;
-    colors=new int[]{cash(h),qr(h),other(h)};
+    colors=new int[]{cash(h),qr(h),platform(h),other(h)};
   }
   private float dp(float n){return getResources().getDisplayMetrics().density*n;}
   private void text(Canvas c,String value,float x,float y,float size,int color,Paint.Align a){
@@ -40,9 +41,9 @@ final class SataySalesCharts extends View {
     if(r<=0)return;
     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(11));p.setColor(host.surfaceAlt);
     RectF bounds=new RectF(x-r,y-r,x+r,y+r);c.drawOval(bounds,p);
-    double sum=(double)ring[0]+ring[1]+ring[2];
+    double sum=0;for(long amount:ring)sum+=amount;
     float angle=-90;
-    if(sum>0)for(int i=0;i<3;i++){
+    if(sum>0)for(int i=0;i<ring.length;i++){
       if(ring[i]<=0)continue;
       float a=(float)(ring[i]*360.0/sum);p.setColor(colors[i]);
       c.drawArc(bounds,angle,a,false,p);angle+=a;
@@ -66,8 +67,8 @@ final class SataySalesCharts extends View {
     for(int i=0;i<dates.size();i++){
       String d=dates.get(i);OwnerCashflow.Day v=values.get(d);
       float x=left+interval*(i+0.5f), y=bottom, w=Math.min(dp(28),interval*.64f);
-      long[] parts=v==null?new long[3]:SataySalesSeries.parts(v.sales,v.cash,v.qr);
-      for(int j=0;j<3;j++)if(parts[j]>0){
+      long[] parts=v==null?new long[4]:v.parts();
+      for(int j=0;j<parts.length;j++)if(parts[j]>0){
         float h=(float)((bottom-top)*parts[j]/ceiling);p.setColor(colors[j]);p.setStyle(Paint.Style.FILL);
         c.drawRect(x-w/2,y-h,x+w/2,y,p);y-=h;
       }

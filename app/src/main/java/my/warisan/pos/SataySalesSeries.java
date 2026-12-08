@@ -17,6 +17,22 @@ final class SataySalesSeries {
     return new long[]{a,b,t-a-b};
   }
 
+  // Four mutually exclusive buckets: cash, QR, platforms, unclassified.
+  // Keep the recorded total even if historical method counters conflict.
+  static long[] parts(long sales,long cash,long qr,long platforms) {
+    long t=Math.max(0,sales), c=Math.max(0,cash), q=Math.max(0,qr), p=Math.max(0,platforms);
+    if(c>t||q>t-c||p>t-c-q)return new long[]{0,0,0,t};
+    return new long[]{c,q,p,t-c-q-p};
+  }
+
+  // Positive provider values can subdivide the platform bucket, but are
+  // never a second source of revenue.
+  static long[] providerParts(long platform,long grab,long shopee,long misi) {
+    long p=Math.max(0,platform),g=Math.max(0,grab),s=Math.max(0,shopee),m=Math.max(0,misi);
+    if(g>p||s>p-g||m>p-g-s)return new long[]{0,0,0,p};
+    return new long[]{g,s,m,p-g-s-m};
+  }
+
   static String move(String day,int delta) {
     SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
     f.setLenient(false);

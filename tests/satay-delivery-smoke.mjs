@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=(name)=>readFileSync('app/src/main/java/my/warisan/pos/'+name+'.java','utf8');
+const main=read('MainActivity'), live=read('LiveBranchStore'), ledger=read('SatayDeliveryLedger'), report=read('OwnerCashflow');
+assert.match(main,/platformButtons[\s\S]*?branchAccounts\.owner\(\)[\s\S]*?SatayDelivery\.methods/);
+assert.match(main,/ClosingMath\.expectedCash\(opening,cash,expenses\)/);
+assert.match(main,/cash\+qr\+platform!=sales/);
+assert.match(main,/if\(!SatayDelivery\.isPlatform\(sale\.optString\("method"\)\)\)cash\.put\(out\)/);
+assert.match(live,/totals\.put\("qr",qr\+\(SatayDelivery\.isDirectQr\(method\)\?value:0L\)\)/);
+assert.match(live,/report\.put\(SatayDelivery\.TOTAL,platform-total\)/);
+assert.match(ledger,/row\.optString\("liveOrderId"\)\.isEmpty\(\)/);
+assert.match(ledger,/current\.contains\(SatayDelivery\.RECEIVED\)/);
+assert.match(ledger,/tx\.update\(ref,SatayDelivery\.RECEIVED,\(long\)net,SatayDelivery\.RECEIVED_DAY,bankDay\)/);
+assert.doesNotMatch(ledger,/cash_entries|putInt\("sales_|dayRef|lastPaymentId/);
+assert.match(report,/showDeliveryLedger/);
+console.log('PASS: online methods write once to delivery sales, not cash/QR; confirmations never record sales again');

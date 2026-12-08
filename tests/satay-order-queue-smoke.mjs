@@ -14,13 +14,13 @@ const mark=queue.split('  void markOrderPrepared(')[1].split('  boolean remember
 assert.match(mark,/put\("needsPreparation",false\)/);
 assert.match(mark,/putString\("pending_orders",pending\.toString\(\)\)\.commit\(\)/);
 assert.doesNotMatch(mark,/stock_sales|sales_|completePendingPayment|\.paid\(/);
-assert.match(main,/recordPendingSettlement\(index,id,method,quote,tendered,true,!readyNow\)/);
-assert.match(main,/recordPendingSettlement\(index,id,method==null\?"QR":method,quote,0,false,\s*order\.optBoolean\("awaitsPreparationOnPayment"\)\)/);
+assert.match(main,/recordPendingSettlement\(index,id,method,quote,tendered,true,!readyNow,expected\)/);
+assert.match(main,/recordPendingSettlement\(index,id,method==null\?"QR":method,quote,0,false,\s*order\.optBoolean\("awaitsPreparationOnPayment"\),expected\)/);
 assert.match(main,/o\.put\("needsPreparation",needsPreparation\);o\.remove\("awaitsPreparationOnPayment"\)/);
 assert.match(main,/candidate\.put\("refunded",true\)/);
 assert.match(live,/if\(!saveIntent\.save\(\)\)[\s\S]+?db\.runTransaction/);
 const checkout=main.split('  void payPendingOrder(')[1].split('  String paymentReceiptFor(')[0];
-assert.equal([...checkout.matchAll(/SatayCheckoutDiscount\.parseRm\(/g)].length,3);
+assert.equal([...checkout.matchAll(/SatayCheckoutDiscount\.parseRm\(/g)].length,4);
 assert.match(checkout,/id,"Tunai",quote,tendered,readyNow/);
 assert.match(checkout,/id,"QR",quote,quote.netCents,readyNow/);
 console.log('PASS: pay/ready separation, persistent queue, refund and one shared decimal discount quote');
