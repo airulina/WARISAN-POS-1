@@ -156,6 +156,19 @@ service cloud.firestore {
            || (action == "CANCEL" && nextOrder.status == "CANCELLED"))
         && validStockMovement(resource.data.stock,request.resource.data.stock,nextOrder.qty,action);
     }
+    // Accept previous app versions that leave the order total unchanged.
+    // A new discount must be integer sen and settle to a positive net total.
+    function validStaffPaymentAmount() {
+      let keys = request.resource.data.diff(resource.data).affectedKeys();
+      let next = request.resource.data;
+      return !keys.hasAny(["total","originalTotal","discountCents"])
+        || (resource.data.total is int
+          && next.total is int && next.total > 0
+          && next.discountCents is int && next.discountCents > 0
+          && next.originalTotal is int && next.originalTotal == resource.data.total
+          && next.total + next.discountCents == resource.data.total);
+    }
+
     function staffPayDay(ownerUid,branchId) {
       let id = request.resource.data.lastPaymentId;
       let receipt = afterLiveOrder(ownerUid,branchId,id);
@@ -335,13 +348,16 @@ service cloud.firestore {
             (member(ownerUid,branchId)
               && resource.data.actorUid == request.auth.uid
               && request.resource.data.actorUid == resource.data.actorUid
-              && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(["status","method","paidAt","cancelledAt"])
               && resource.data.status == "PENDING"
               && ((request.resource.data.status == "CANCELLED"
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                      .hasOnly(["status","method","paidAt","cancelledAt"])
                     && afterInventory(ownerUid,branchId).lastOrderId == orderId
                     && afterInventory(ownerUid,branchId).lastStockAction == "CANCEL")
                  || (request.resource.data.status == "PAID"
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                      .hasOnly(["status","method","paidAt","total","originalTotal","discountCents"])
+                    && validStaffPaymentAmount()
                     && afterDay(ownerUid,branchId,resource.data.day).lastPaymentId == orderId)))
             || (member(ownerUid,branchId)
               && resource.data.actorUid == request.auth.uid

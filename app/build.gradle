@@ -11,10 +11,10 @@ android {
         applicationId 'my.warisan.pos'
         minSdk 23
         targetSdk 35
-        // Menu fixes; historical records and package identity preserved.
-        // Higher code allows installation over v3.46.6 (code 57).
-        versionCode 58
-        versionName '3.46.7'
+        // Satay Corner rebrand and update check; data and package identity preserved.
+        // Higher code allows installation over v3.46.22 (code 73).
+        versionCode 74
+        versionName '3.46.23'
     }
 
     signingConfigs {

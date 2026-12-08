@@ -25,6 +25,7 @@ final class OwnerReportPdf {
   private static final int BLUE=Color.rgb(54,116,191);
   private static final int GOLD=Color.rgb(207,152,41);
   private static final int GRAY=Color.rgb(94,109,127);
+  private static final int PLATFORM=Color.rgb(16,110,159);
   private static final int PALE=Color.rgb(235,242,249);
   private OwnerReportPdf(){}
 
@@ -62,41 +63,30 @@ final class OwnerReportPdf {
       days.put(entry.getKey(),entry.getValue());
       total.add(entry.getValue());
     }
-    final int sale,cost,operating,profit;
-    final int[] sold;
-    if(local){
-      sale=host.saleTotalBetween(from,to);
-      cost=host.productCostBetween(from,to);
-      operating=localExpense(host,from,to);
-      profit=sale-cost-operating;
-      sold=host.soldNetBetween(from,to);
-    }else{sale=0;cost=0;operating=0;profit=0;sold=new int[0];}
+    final int[] sold=local?host.soldNetBetween(from,to):new int[0];
     final String[] names=host.names.clone();
-    WarisanPrinting.print(host,"WARISAN POS · "+name+" · "+period, out->{
+    WarisanPrinting.print(host,"SATAY CORNER · "+name+" · "+period, out->{
       PDF_ENGLISH.set(host.english());
       PdfDocument pdf=new PdfDocument();
       try{
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(595,842,1).create());
         Canvas c=page.getCanvas();c.drawColor(Color.WHITE);
-        header(c,p,name,monthTitle,"LAPORAN KEWANGAN & GRAF JUALAN");
+        header(c,p,name,monthTitle,"LAPORAN & GRAF JUALAN");
         card(c,p,40,128,248,79,"JUMLAH JUALAN",money(total.sales),BLUE);
         card(c,p,306,128,248,79,"TRANSAKSI",String.valueOf(total.transactions),NAVY);
         card(c,p,40,222,248,79,"TUNAI",money(total.cash),NAVY);
         card(c,p,306,222,248,79,"QR / DUITNOW",money(total.qr),GOLD);
-        title(c,p,"GRAF JUALAN MENGIKUT HARI",40,333,14,NAVY);
-        drawSalesChart(c,p,days,period,40,352,515,214);
-        if(local){
-          title(c,p,"KOS & UNTUNG POS TEMPATAN",40,607,14,NAVY);
-          card(c,p,40,623,248,66,"KOS PRODUK",money(cost),NAVY);
-          card(c,p,306,623,248,66,"BELANJA OPERASI",money(operating),NAVY);
-          card(c,p,40,699,248,66,"JUALAN TEMPATAN",money(sale),BLUE);
-          card(c,p,306,699,248,66,"UNTUNG TEMPATAN",money(profit),GOLD);
-          note(c,p,"Kos/untung: rekod pada telefon branch aktif sahaja; bukan untung keseluruhan Cloud.",40,793);
-        }else{
-          note(c,p,"Kos dan untung branch lain belum diselaraskan daripada telefon branch tersebut.",40,624);
-          note(c,p,"Tidak memaparkan RM0 kerana data kos branch ini belum disahkan.",40,643);
+        card(c,p,40,316,248,79,"JUALAN PLATFORM",money(total.platformSales),PLATFORM);
+        card(c,p,306,316,248,79,"BELUM DIKELASKAN",money(total.unknown),GRAY);
+        if(total.platformSales>0){
+          label(c,p,"GrabFood "+money(total.grabFoodSales),40,418,9,PLATFORM);
+          label(c,p,"ShopeeFood "+money(total.shopeeFoodSales),211,418,9,PLATFORM);
+          label(c,p,"MISI Delivery "+money(total.misiDeliverySales),382,418,9,PLATFORM);
+          note(c,p,"Pecahan setiap platform sudah termasuk dalam jumlah jualan.",40,438);
         }
+        title(c,p,"GRAF JUALAN MENGIKUT HARI",40,472,14,NAVY);
+        drawSalesChart(c,p,days,period,40,490,515,214);
         note(c,p,"Rekod Live dan rekod lama digabung mengikut tarikh tanpa menggandakan resit Live.",40,817);
         pdf.finishPage(page);
         int pageNo=2;
@@ -128,9 +118,10 @@ final class OwnerReportPdf {
           OwnerCashflow.Day d=entry.getValue();
           if((y/22)%2==0){p.setColor(PALE);c.drawRect(39,y-14,555,y+6,p);}
           label(c,p,entry.getKey(),43,y,10,NAVY);
-          label(c,p,shortMoney(d.sales),183,y,10,NAVY);
-          label(c,p,shortMoney(d.cash),301,y,10,NAVY);
-          label(c,p,shortMoney(d.qr),412,y,10,NAVY);
+          label(c,p,shortMoney(d.sales),160,y,10,NAVY);
+          label(c,p,shortMoney(d.cash),270,y,10,NAVY);
+          label(c,p,shortMoney(d.qr),378,y,10,NAVY);
+          label(c,p,shortMoney(d.platformSales),471,y,10,PLATFORM);
           y+=22;
         }
         if(y>762){
@@ -149,7 +140,7 @@ final class OwnerReportPdf {
   }
   private static void header(Canvas c,Paint p,String branch,String month,String subtitle){
     p.setColor(NAVY);c.drawRect(0,0,595,94,p);
-    title(c,p,"WARISAN POS",40,39,20,Color.WHITE);
+    title(c,p,"SATAY CORNER",40,39,20,Color.WHITE);
     label(c,p,subtitle,40,61,10,Color.WHITE);
     label(c,p,branch+"   •   "+month,40,83,10,Color.WHITE);
   }
@@ -186,21 +177,30 @@ final class OwnerReportPdf {
     int d=0;float step=(width-75f)/Math.max(1,length);
     for(Map.Entry<String,OwnerCashflow.Day> e:rows.entrySet()){
       float x=graphLeft+d*step+step*.17f;
-      float bh=(graphBottom-graphTop)*e.getValue().sales/max;
-      p.setColor(BLUE);
-      c.drawRoundRect(new RectF(x,graphBottom-bh,x+Math.max(2,step*.64f),graphBottom),2,2,p);
+      float y=graphBottom;
+      long[] parts=e.getValue().parts();
+      int[] colors={GOLD,BLUE,PLATFORM,GRAY};
+      for(int i=0;i<parts.length;i++)if(parts[i]>0){
+        float amount=(graphBottom-graphTop)*parts[i]/max;
+        p.setColor(colors[i]);c.drawRect(x,y-amount,x+Math.max(2,step*.64f),y,p);y-=amount;
+      }
       if(length<=16||d%5==0)
         label(c,p,e.getKey().substring(8),x,graphBottom+15,8,GRAY);
       d++;
     }
-    label(c,p,"RM · Jualan dalam tempoh dipilih",graphLeft,top+height-8,9,GRAY);
+    String[] methods={"Tunai","QR","Platform","Belum dikelaskan"};
+    int[] colors={GOLD,BLUE,PLATFORM,GRAY};
+    int[] offsets={0,70,125,208};
+    for(int i=0;i<methods.length;i++)label(c,p,"● "+methods[i],graphLeft+offsets[i],
+      top+height-8,9,colors[i]);
   }
   private static void tableHeading(Canvas c,Paint p,int y){
     p.setColor(NAVY);c.drawRoundRect(new RectF(39,y-16,555,y+8),5,5,p);
     label(c,p,"TARIKH",43,y,10,Color.WHITE);
-    label(c,p,"JUMLAH",183,y,10,Color.WHITE);
-    label(c,p,"TUNAI",301,y,10,Color.WHITE);
-    label(c,p,"QR",412,y,10,Color.WHITE);
+    label(c,p,"JUMLAH",160,y,10,Color.WHITE);
+    label(c,p,"TUNAI",270,y,10,Color.WHITE);
+    label(c,p,"QR",378,y,10,Color.WHITE);
+    label(c,p,"PLATFORM",471,y,10,Color.WHITE);
   }
   private static String money(long cents){return String.format(Locale.US,"RM %,.2f",cents/100d);}
   private static String shortMoney(long cents){return String.format(Locale.US,"%.2f",cents/100d);}

@@ -47,17 +47,32 @@ final class OwnerCashflow {
 
   static final class Day {
     long sales, cash, qr, transactions, unknown;
+    long platformSales,grabFoodSales,shopeeFoodSales,misiDeliverySales;
     boolean cloud,hasLocalSupplement;
     Day(){}
-    Day(long s,long c,long q,long t,boolean isCloud){
-      sales=s;cash=c;qr=q;transactions=t;cloud=isCloud;
-      unknown=Math.max(0,s-c-q);
+    Day(long s,long c,long q,long t,boolean isCloud){this(s,c,q,t,isCloud,0,0,0,0);}
+    Day(long s,long c,long q,long t,boolean isCloud,long platforms,long grab,long shopee,long misi){
+      sales=Math.max(0,s);transactions=t;cloud=isCloud;
+      long[] parts=SataySalesSeries.parts(s,c,q,platforms);
+      cash=parts[0];qr=parts[1];platformSales=parts[2];unknown=parts[3];
+      long[] providers=SataySalesSeries.providerParts(platformSales,grab,shopee,misi);
+      grabFoodSales=providers[0];shopeeFoodSales=providers[1];misiDeliverySales=providers[2];
+    }
+    long[] parts(){return SataySalesSeries.parts(sales,cash,qr,platformSales);}
+    void recordPlatform(int index,long value){
+      platformSales+=value;
+      if(index==0)grabFoodSales+=value;
+      if(index==1)shopeeFoodSales+=value;
+      if(index==2)misiDeliverySales+=value;
     }
     void add(Day other){
-      sales+=other.sales;cash+=other.cash;qr+=other.qr;
+      sales+=other.sales;cash+=other.cash;qr+=other.qr;platformSales+=other.platformSales;
+      grabFoodSales+=other.grabFoodSales;shopeeFoodSales+=other.shopeeFoodSales;
+      misiDeliverySales+=other.misiDeliverySales;
       transactions+=other.transactions;unknown+=other.unknown;
     }
   }
+
   static final class BranchRow {
     final String id,name,status;
     final boolean archived;
@@ -78,7 +93,8 @@ final class OwnerCashflow {
       TreeMap<String,Day> merged=new TreeMap<>(local);
       for(Map.Entry<String,Day> entry:remote.entrySet()){
         Day src=entry.getValue();
-        Day day=new Day(src.sales,src.cash,src.qr,src.transactions,true);
+        Day day=new Day(src.sales,src.cash,src.qr,src.transactions,true,
+          src.platformSales,src.grabFoodSales,src.shopeeFoodSales,src.misiDeliverySales);
         Day legacy=legacyOnly.get(entry.getKey());
         if(legacy!=null){
           day.add(legacy);
@@ -135,10 +151,12 @@ final class OwnerCashflow {
     return host.monthLabel(range[0].substring(0,7));
   }
   String start(){
+    if(host.activePage==3)return overviewRange()[0];
     if(inBranchDetail())return detailRange()[0];
     return host.cashDailyMode?host.selectedCashDay:host.selectedMonth+"-01";
   }
   String end(){
+    if(host.activePage==3)return overviewRange()[1];
     if(inBranchDetail())return detailRange()[1];
     return host.cashDailyMode?host.selectedCashDay:host.selectedMonth+"-31";
   }
@@ -191,7 +209,7 @@ final class OwnerCashflow {
             Object amount=item.get("amount"),category=item.get("category");
             if(amount instanceof Number)
               report.append("  ").append(category==null?"Belanja":category)
-                .append(": ").append(rm(((Number)amount).longValue())).append("\n");
+                .append(": ").append(MainActivity.isClosingRent(String.valueOf(category))?"− ":"").append(rm(((Number)amount).longValue())).append("\n");
           }
           String note=doc.getString("closingRemark");
           if(note!=null&&!note.isEmpty())report.append("Remark: ").append(note).append("\n");
@@ -202,7 +220,7 @@ final class OwnerCashflow {
         if(records==0)report.append("Tiada sesi Closing Cloud untuk tempoh ini.");
         else report.append("JUMLAH DUIT KELUAR DIREKOD: ").append(rm(allExpenses));
         host.darkBuilder().setTitle("REKOD CLOSING · "+records)
-          .setMessage(report.toString()).setPositiveButton("TUTUP",null).show();
+          .setMessage(host.markClosingRent(report.toString())).setPositiveButton("TUTUP",null).show();
       }).addOnFailureListener(e->host.message("Gagal semak Closing Cloud: "+e.getMessage()));
   }
   void ensureLoaded(){
@@ -260,8 +278,11 @@ final class OwnerCashflow {
               row.remote.clear();
               row.cache=days.getMetadata().isFromCache();
               for(DocumentSnapshot d:days.getDocuments()){
+                long grab=value(d,"grabFoodSales"),shopee=value(d,"shopeeFoodSales"),
+                  misi=value(d,"misiDeliverySales");
+                long platforms=value(d,"platformSales");
                 row.remote.put(d.getId(),new Day(value(d,"sales"),value(d,"cash"),
-                  value(d,"qr"),value(d,"transactions"),true));
+                  value(d,"qr"),value(d,"transactions"),true,platforms,grab,shopee,misi));
               }
               row.seen=true;
               redrawIfVisible();
@@ -309,12 +330,15 @@ final class OwnerCashflow {
         if(legacyOnly&&!receipt.optString("liveOrderId","").isEmpty())continue;
         String day=host.entryDay(receipt);
         if(day.compareTo(from)<0||day.compareTo(to)>0)continue;
-        long value=host.saleTotal(receipt);
+        long value=Math.max(0,host.saleTotal(receipt));
         Day d=result.get(day);
         if(d==null){d=new Day();result.put(day,d);}
         d.sales+=value;d.transactions++;
+        String method=receipt.optString("method",receipt.optString("paymentMethod",""));
+        int platform=SatayDelivery.index(method);
         int kind=host.paymentKind(receipt); // QR/Bank/TnG/Touch/Online as in old POS
-        if(kind==1)d.cash+=value;
+        if(platform>=0||kind==4)d.recordPlatform(platform,value);
+        else if(kind==1)d.cash+=value;
         else if(kind==2)d.qr+=value;
         else d.unknown+=value;
       }
@@ -421,212 +445,352 @@ final class OwnerCashflow {
         (local?"Termasuk rekod lama daripada telefon Owner pada tarikh yang belum ada data Cloud. ":"")+
         "Rekod lama sebelum Live dipaparkan bersama transaksi Cloud tanpa mengira resit Live dua kali. "+
         "Rekod yang hanya ada pada telefon lain mungkin belum diselaraskan. "+
-        "Bayaran tanpa kaedah jelas ditunjukkan sebagai BELUM DIKELASKAN, bukan QR atau Tunai. "+
-        "Untung bersih memerlukan kos setiap branch; angka ini jualan kasar.",
+        "Bayaran tanpa kaedah jelas ditunjukkan sebagai BELUM DIKELASKAN, bukan QR atau Tunai.",
         11,host.muted,false),-1,-2);
     }
   }
-  void drawOverview(){
-    if(!accounts.owner()){
-      host.heading("Akses Owner","Laporan semua cawangan hanya untuk Owner.");return;
+  private int salesWindow=0;
+  private String salesBranchId="";
+  private String[] overviewRange(){
+    String day=host.selectedCashDay;
+    if(day==null||!day.matches("\\d{4}-\\d{2}-\\d{2}"))day=host.date();
+    if(salesWindow==1)return new String[]{SataySalesSeries.move(day,-6),day};
+    if(salesWindow==2){
+      String first=day.substring(0,7)+"-01";
+      Calendar c=host.calendarDay(first);c.add(Calendar.MONTH,1);
+      return new String[]{first,SataySalesSeries.move(new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(c.getTime()),-1)};
     }
-    // Subscribe once to the chosen month; show both that month's sales and
-    // the selected day's sales without extra Firestore daily listeners.
-    host.cashDailyMode=false;
-    host.selectedMonth=host.selectedCashDay.substring(0,7);
-    final String day=host.selectedCashDay;
-    final boolean today=day.equals(host.date());
-    final boolean english=host.english();
-    host.heading("SALE · OWNER",
-      english?"Daily sales and local profit. Choose a date to review history.":
-        "Jualan dan keuntungan harian. Pilih tarikh untuk semak sejarah.");
-    host.action((english?"📅  SALES DATE: ":"📅  TARIKH JUALAN: ")+day+"  ▼",()->
-      host.pickDay(english?"Select sales date":"Pilih tarikh jualan",day,value->{
-        host.selectedCashDay=value;
-        host.selectedMonth=value.substring(0,7);
-        host.draw();
-      }));
-    if(!today)host.action(english?"↻  BACK TO TODAY":"↻  KEMBALI KE HARI INI",()->{
-      host.selectedCashDay=host.date();
-      host.selectedMonth=host.selectedCashDay.substring(0,7);
-      host.draw();
-    });
-    host.gap(host.body,7);
-    ensureLoaded();
-    if(ready())duplicatedDataWarning();
-    Day daily=overallOn(day);
-    int localSales=host.saleTotalBetween(day,day);
-    int localTx=host.transactionCountBetween(day,day);
-    int activeBranches=0;BranchRow singleBranch=null;
-    for(BranchRow b:rows)if(!b.archived){activeBranches++;singleBranch=b;}
-    final BranchRow verifiedSingle=singleBranch;
-    boolean overallProfitVerified=ready()&&activeBranches==1&&singleBranch!=null&&
-      singleBranch.id.equals(accounts.branchId())&&daily.sales==localSales&&
-      daily.transactions==localTx&&!singleBranch.cache;
-    LinearLayout overallCard=host.col();
-    overallCard.setPadding(host.dp(12),host.dp(14),host.dp(12),host.dp(14));
-    overallCard.setBackground(host.borderedCard(true,18));
-    host.add(overallCard,host.text(english?"OVERALL · ALL BRANCHES":
-      "KESELURUHAN · SEMUA CAWANGAN",15,host.ink,true),-1,-2);
-    host.gap(overallCard,5);
-    host.add(overallCard,host.text(
-      (english?(today?"TODAY":"SELECTED DAY"):(today?"HARI INI":"TARIKH DIPILIH"))+
-      " · "+day,11,host.muted,false),-1,-2);
-    host.gap(overallCard,12);
-    host.salesSummary(overallCard,"TOTAL SALE",ready()?rm(daily.sales):"—",
-      ready()?rm(daily.cash):"—",ready()?rm(daily.qr):"—",
-      english?"Sales received · tap for details":"Jualan diterima · tekan untuk butiran",()->{
-        host.cashDailyMode=true;host.activePage=16;host.draw();
-      });
-    host.add(host.body,overallCard,-1,-2);host.gap(host.body,20);
-    if(ready()){
-      host.add(host.body,host.text(english?"ACTIVE BRANCHES":"CAWANGAN AKTIF",21,host.ink,true),-1,-2);
-      host.gap(host.body,11);
-      for(BranchRow b:rows){
-        if(b.archived)continue;
-        Day bd=b.combined().get(day);if(bd==null)bd=new Day();
-        final BranchRow chosen=b;
-        boolean canProfit=b.id.equals(accounts.branchId())&&bd.sales==localSales&&
-          bd.transactions==localTx&&!b.cache;
-        LinearLayout branchCard=host.col();
-        branchCard.setPadding(host.dp(12),host.dp(13),host.dp(12),host.dp(12));
-        branchCard.setBackground(host.borderedCard(canProfit,18));
-        LinearLayout branchTitle=host.row();
-        TextView name=host.text("🏪  "+b.name,18,host.ink,true);
-        branchTitle.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-        TextView status=host.text(b.status,10,host.gold,true);
-        status.setGravity(Gravity.CENTER);
-        status.setPadding(host.dp(9),host.dp(5),host.dp(9),host.dp(5));
-        status.setBackground(host.shape(host.surfaceAlt,9));
-        host.add(branchTitle,status,-2,-2);
-        host.add(branchCard,branchTitle,-1,-2);
-        host.gap(branchCard,12);
-        LinearLayout branchCards=host.row();
-        host.metric(branchCards,english?"BRANCH SALES  ›":"JUALAN CAWANGAN  ›",
-          rm(bd.sales),host.gold,()->{
-            selectedBranchId=chosen.id;host.cashDailyMode=true;
-            host.activePage=17;host.draw();
-          });
-        int branchProfit=canProfit?host.businessProfit(day,true):0;
-        host.metric(branchCards,english?"NET PROFIT  ›":"UNTUNG BERSIH  ›",
-          canProfit?rm(branchProfit):"—",
-          canProfit?host.profitColor(branchProfit):host.muted,()->{
-            selectedBranchId=chosen.id;host.cashDailyMode=true;
-            host.activePage=17;host.draw();
-          });
-        host.add(branchCard,branchCards,-1,-2);
-        host.gap(branchCard,6);
-        // Existing cloud DAILY snapshot already includes CASH and QR. Showing
-        // these figures avoids guessing un-synced costs or outstanding debt.
-        LinearLayout methods=host.row();
-        host.metric(methods,english?"CASH":"TUNAI",rm(bd.cash),host.ink,null);
-        host.metric(methods,"QR / DUITNOW",rm(bd.qr),host.gold,null);
-        host.add(branchCard,methods,-1,-2);
-        host.gap(branchCard,8);
-        host.add(branchCard,new OwnerSalesChart(host,b.combined(),host.selectedMonth),-1,154);
-        host.gap(branchCard,9);
-        TextView details=host.text(english?"View Details  ›":"Lihat Butiran  ›",
-          14,host.gold,true);
-        details.setGravity(Gravity.CENTER);
-        details.setMinHeight(host.dp(42));
-        details.setBackground(host.borderedCard(false,11));
-        host.add(branchCard,details,-1,-2);
-        details.setOnClickListener(v->{
-          selectedBranchId=chosen.id;host.cashDailyMode=true;
-          host.activePage=17;host.draw();
-        });
-        host.add(host.body,branchCard,-1,-2);host.gap(host.body,11);
-      }
-      if(activeBranches==0)host.add(host.body,host.text("Tiada cawangan aktif.",12,host.muted,false),-1,-2);
-      if(!overallProfitVerified)host.add(host.body,host.text(english?
-        "Sales are shown live; net profit stays blank until all branch expenses and product costs are verified.":
-        "Jualan dipaparkan secara Live. Untung bersih ditanda — jika kos produk dan belanja semua cawangan belum disahkan.",11,host.muted,false),-1,-2);
-      host.gap(host.body,9);
-    }
-    LinearLayout payment=host.row();
-    host.metric(payment,english?"CASH":"TUNAI",ready()?rm(daily.cash):"—",host.ink,null);
-    host.metric(payment,"QR / DUITNOW  ›",ready()?rm(daily.qr):"—",host.gold,
-      ()->showQrHistory(null,day,day));
-    host.add(host.body,payment,-1,-2);host.gap(host.body,8);
-    if(ready()&&daily.unknown>0){
-      LinearLayout uncategorized=host.row();
-      host.metric(uncategorized,english?"UNCATEGORIZED PAYMENTS":"BAYARAN BELUM DIKELASKAN",
-        rm(daily.unknown),host.gold,null);
-      host.add(host.body,uncategorized,-1,-2);host.gap(host.body,8);
-    }
-    LinearLayout transactions=host.row();
-    host.metric(transactions,english?"DAILY TRANSACTIONS":"TRANSAKSI HARIAN",
-      ready()?String.valueOf(daily.transactions):"—",host.blue,()->{
-        host.cashDailyMode=true;host.activePage=16;host.draw();
-      });
-    host.add(host.body,transactions,-1,-2);host.gap(host.body,10);
-
-    // Profit uses ONLY active-branch local sales and costs. Cloud sales from
-    // staff phones and costs of other branches have not been consolidated.
-    int localCost=host.productCostBetween(day,day);
-    int localOperations=host.operatingExpenseTotal(day,true);
-    int localProfit=host.businessProfit(day,true);
-    host.add(host.body,host.text(
-      (english?"DAILY LOCAL POS PROFIT · ":"UNTUNG HARIAN POS TEMPATAN · ")+
-        accounts.branchName().toUpperCase(Locale.ROOT),13,host.gold,true),-1,-2);
-    host.gap(host.body,6);
-    LinearLayout profit=host.row();
-    host.metric(profit,english?"LOCAL NET PROFIT":"UNTUNG BERSIH TEMPATAN",rm(localProfit),
-      host.profitColor(localProfit),null);
-    host.add(host.body,profit,-1,-2);host.gap(host.body,7);
-    LinearLayout costs=host.row();
-    host.metric(costs,english?"PRODUCT COST":"KOS PRODUK",rm(localCost),host.ink,null);
-    host.metric(costs,english?"OPERATING COST":"KOS OPERASI",rm(localOperations),host.ink,null);
-    host.add(host.body,costs,-1,-2);host.gap(host.body,6);
-    host.add(host.body,host.text(english?
-      "Local POS sales: "+rm(localSales)+". Profit includes only sales and costs stored on " +
-      "this device for "+accounts.branchName()+"; it is not the net profit of all branches.":
-      "Jualan POS tempatan: "+rm(localSales)+". Keuntungan ini hanya melibatkan " +
-      "jualan dan kos yang direkod pada telefon ini untuk "+accounts.branchName()+
-      ", bukan untung bersih semua cawangan.",11,host.muted,false),-1,-2);
-    host.gap(host.body,10);
-    host.drawProductSalesSummary(day);
-    host.action((english?"🔓  OPENING / CLOSING · ":"🔓  BUKA / TUTUP SESI · ")+
-      accounts.branchName(),()->{
-        selectedBranchId=accounts.branchId();
-        detailPeriod=0;
-        host.activePage=17;host.draw();
-      });
-    host.action(english?"🏪  VIEW BRANCHES BY DATE":"🏪  LIHAT CAWANGAN IKUT TARIKH",()->{
-      host.cashDailyMode=true;host.activePage=16;host.draw();
-    });
-    host.gap(host.body,8);
-    host.add(host.body,host.text((english?"SUPPLIER · ACTIVE BRANCH: ":
-      "PEMBEKAL · CAWANGAN AKTIF: ")+accounts.branchName(),12,host.gold,true),-1,-2);
-    host.gap(host.body,5);
-    host.action((english?"SUPPLIER PAYMENT · ":"BAYARAN PEMBEKAL · ")+
-      host.money(host.supplierDue()),()->host.supplierHub());
-    host.action(english?"SUPPLIER PAYMENT HISTORY":"SEJARAH BAYARAN PEMBEKAL",
-      ()->host.supplierAllHistory());
-    host.gap(host.body,9);
-    dataMessage();
-
-    // Monthly totals remain at the bottom; the daily view is always primary.
-    host.gap(host.body,12);
-    host.add(host.body,host.text((english?"MONTHLY SUMMARY · ":
-      "RINGKASAN BULANAN · ")+host.monthLabel(host.selectedMonth),
-      13,host.gold,true),-1,-2);
-    host.gap(host.body,7);
-    Day monthly=overall();
-    LinearLayout monthCards=host.row();
-    host.metric(monthCards,english?"MONTHLY SALES · ALL BRANCHES":
-      "JUALAN BULANAN · SEMUA CAWANGAN",ready()?rm(monthly.sales):"—",
-      host.blue,null);
-    int monthlyLocalProfit=host.businessProfit(host.selectedMonth,false);
-    host.metric(monthCards,english?"MONTHLY LOCAL POS PROFIT":
-      "UNTUNG BULANAN POS TEMPATAN",rm(monthlyLocalProfit),
-      host.profitColor(monthlyLocalProfit),null);
-    host.add(host.body,monthCards,-1,-2);host.gap(host.body,7);
-    host.action(english?"📊  VIEW FULL MONTHLY REPORT":
-      "📊  LIHAT LAPORAN BULANAN PENUH",()->{
-        host.cashDailyMode=false;host.activePage=21;host.draw();
-      });
+    return new String[]{day,day};
   }
+  private String tr(String english,String malay){return host.english()?english:malay;}
+  private LinearLayout salesCard(){
+    LinearLayout card=host.col();card.setPadding(host.dp(14),host.dp(14),host.dp(14),host.dp(14));
+    card.setBackground(host.borderedCard(false,18));return card;
+  }
+  private void salesLine(LinearLayout card,String name,String value,int color,int size){
+    LinearLayout line=host.row();
+    line.addView(host.text(name,size,host.ink,true),new LinearLayout.LayoutParams(0,-2,1));
+    TextView amount=host.text(value,size,color,true);amount.setPadding(host.dp(5),0,0,0);
+    host.add(line,amount,-2,-2);host.add(card,line,-1,-2);
+  }
+  private void finishSalesCard(LinearLayout card){host.add(host.body,card,-1,-2);host.gap(host.body,12);}
+  private void openSalesBranch(BranchRow branch){
+    selectedBranchId=branch.id;
+    // The existing branch report has a calendar week, not a trailing week.
+    detailPeriod=salesWindow==2?2:0;
+    host.cashDailyMode=detailPeriod==0;host.activePage=17;host.draw();
+  }
+  private TreeMap<String,Day> dashboardDays(List<BranchRow> branches,String from,String to){
+    TreeMap<String,Day> result=new TreeMap<>();
+    for(BranchRow branch:branches)for(Map.Entry<String,Day> e:branch.combined().entrySet()){
+      String date=e.getKey();if(date.compareTo(from)<0||date.compareTo(to)>0)continue;
+      Day src=e.getValue(),daily=result.get(date);
+      if(daily==null){daily=new Day();result.put(date,daily);}
+      daily.add(new Day(src.sales,src.cash,src.qr,src.transactions,src.cloud,
+        src.platformSales,src.grabFoodSales,src.shopeeFoodSales,src.misiDeliverySales));
+    }
+    return result;
+  }
+  private Day dashboardTotal(Map<String,Day> days){
+    Day total=new Day();for(Day day:days.values())total.add(day);return total;
+  }
+  private void platformBreakdown(LinearLayout box,Day day){
+    if(day.platformSales<=0)return;
+    host.gap(box,7);
+    salesLine(box,tr("Platform sales","Jualan platform"),rm(day.platformSales),SataySalesCharts.platform(host),14);
+    host.gap(box,5);
+    long[] provider=SataySalesSeries.providerParts(day.platformSales,day.grabFoodSales,
+      day.shopeeFoodSales,day.misiDeliverySales);
+    String[] label={"GrabFood","ShopeeFood","MISI Delivery",tr("Unspecified platform","Platform tidak dinyatakan")};
+    for(int i:SatayDelivery.rank(provider)){
+      salesLine(box,label[i],rm(provider[i]),host.ink,13);
+      host.gap(box,3);
+    }
+    if(provider[3]>0)salesLine(box,label[3],rm(provider[3]),host.muted,12);
+  }
+  private String platformLabel(Day day){
+    return day.platformSales>0?" · "+tr("Platform ","Platform ")+rm(day.platformSales):"";
+  }
+  void drawOverview(){
+    if(!accounts.owner()){host.heading("Akses Owner","Laporan semua cawangan hanya untuk Owner.");return;}
+    host.heading(tr("Sales","Penjualan"),tr("Track payments and shop performance.","Pantau jualan dan cara pelanggan bayar."));
+    final String[] range=overviewRange();
+    final String from=range[0],to=range[1];
+    ensureLoaded();
+    final ArrayList<BranchRow> branches=new ArrayList<>();
+    BranchRow picked=null;
+    for(BranchRow b:rows){
+      if(b.archived)continue;
+      branches.add(b);if(b.id.equals(salesBranchId))picked=b;
+    }
+    final BranchRow filtered=picked;
+    final ArrayList<BranchRow> scope=new ArrayList<>();
+    if(filtered!=null)scope.add(filtered);else scope.addAll(branches);
+    host.action((filtered==null?tr("All branches","Semua cawangan"):filtered.name)+"  ▼",()->{
+      String[] labels=new String[branches.size()+1];labels[0]=tr("All branches","Semua cawangan");
+      for(int i=0;i<branches.size();i++)labels[i+1]=branches.get(i).name;
+      host.darkBuilder().setTitle(tr("Select branch","Pilih cawangan")).setItems(labels,(d,i)->{
+        salesBranchId=i==0?"":branches.get(i-1).id;host.draw();
+      }).setNegativeButton(tr("Close","Tutup"),null).show();
+    });
+    LinearLayout tabs=host.row();
+    String[] periods={tr("Today","Hari ini"),tr("7 days","7 hari"),tr("This month","Bulan ini")};
+    for(int i=0;i<periods.length;i++){
+      final int index=i;
+      TextView tab=host.chip(periods[i],i==salesWindow?host.gold:host.surfaceAlt,
+        i==salesWindow?host.onPrimary:host.ink);
+      tab.setGravity(Gravity.CENTER);
+      tab.setMinHeight(host.dp(44));
+      LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
+      if(i>0)params.leftMargin=host.dp(6);tabs.addView(tab,params);
+      tab.setOnClickListener(v->{salesWindow=index;host.selectedCashDay=host.date();
+        host.selectedMonth=host.selectedCashDay.substring(0,7);host.draw();});
+    }
+    host.add(host.body,tabs,-1,-2);host.gap(host.body,8);
+    final String day=host.selectedCashDay;
+    String label=from.equals(to)?from:from+" – "+to;
+    host.action(label+"  ▾",()->host.pickDay(tr("Select sales date","Pilih tarikh jualan"),day,value->{
+      host.selectedCashDay=value;host.selectedMonth=value.substring(0,7);host.draw();
+    }));
+    if(!ready()){dataMessage();return;}
+    duplicatedDataWarning();
+    TreeMap<String,Day> days=dashboardDays(scope,from,to);
+    Day total=dashboardTotal(days);
+    final long[] split=total.parts();
+    final int[] colors={SataySalesCharts.cash(host),SataySalesCharts.qr(host),
+      SataySalesCharts.platform(host),SataySalesCharts.other(host)};
+    String[] methods={tr("Cash","Tunai"),"QR / DuitNow","Platform",tr("Unclassified","Belum dikelaskan")};
+    LinearLayout summary=salesCard();
+    host.add(summary,host.text(tr("TOTAL SALES","JUMLAH JUALAN"),13,host.gold,true),-1,-2);
+    host.gap(summary,5);
+    host.add(summary,host.text(rm(total.sales),30,host.ink,true),-1,-2);
+    host.gap(summary,5);host.add(summary,host.text(tr("Includes recorded sales from each platform.","Termasuk jualan yang direkod untuk setiap platform."),12,host.muted,false),-1,-2);
+    LinearLayout circle=host.row(),legend=host.col();
+    SataySalesCharts donut=new SataySalesCharts(host,split,rm(total.sales));
+    donut.setContentDescription(tr("Payment breakdown","Pecahan bayaran"));
+    circle.addView(donut,new LinearLayout.LayoutParams(0,host.dp(143),.88f));
+    circle.addView(legend,new LinearLayout.LayoutParams(0,-2,1.12f));
+    for(int i=0;i<split.length;i++){
+      if(i>=2&&split[i]==0)continue;
+      String pct=total.sales<=0?"":String.format(Locale.US,"  %.0f%%",100d*split[i]/total.sales);
+      host.add(legend,host.text("● "+methods[i]+pct,12,colors[i],true),-1,-2);
+      TextView amount=host.text(rm(split[i]),17,host.ink,true);
+      if(i==1){amount.setContentDescription("QR / DuitNow · "+rm(split[i]));amount.setOnClickListener(v->showQrHistory(filtered,from,to));}
+      host.add(legend,amount,-1,-2);host.gap(legend,8);
+    }
+    host.add(summary,circle,-1,-2);
+    platformBreakdown(summary,total);
+    finishSalesCard(summary);
+
+    LinearLayout graph=salesCard();
+    host.add(graph,host.text(tr("Sales by day","Jualan ikut hari"),19,host.ink,true),-1,-2);
+    host.gap(graph,5);
+    for(int start=0;start<split.length;start+=2){
+      LinearLayout key=host.row();boolean present=false;
+      for(int i=start;i<Math.min(split.length,start+2);i++)if(i<2||split[i]>0){
+        TextView k=host.text("● "+methods[i],11,colors[i],true);
+        k.setPadding(0,0,host.dp(9),0);
+        key.addView(k,new LinearLayout.LayoutParams(0,-2,1));present=true;
+      }
+      if(present)host.add(graph,key,-1,-2);
+    }
+    List<String> dates=SataySalesSeries.days(from,to);
+    SataySalesCharts chart=new SataySalesCharts(host,dates,days);
+    StringBuilder dayAmounts=new StringBuilder();
+    for(String date:dates){
+      Day value=days.get(date);
+      dayAmounts.append(date).append(" · ").append(rm(value==null?0:value.sales));
+      if(value!=null)dayAmounts.append(platformLabel(value));
+      dayAmounts.append("\n");
+    }
+    chart.setContentDescription(tr("Daily sales; tap for amounts","Jualan harian; tekan untuk jumlah"));
+    chart.setOnClickListener(v->host.darkBuilder().setTitle(tr("Sales by day","Jualan ikut hari"))
+      .setMessage(dayAmounts.toString()).setPositiveButton(tr("Close","Tutup"),null).show());
+    host.add(graph,chart,-1,172);finishSalesCard(graph);
+
+    LinearLayout numbers=host.row();
+    host.metric(numbers,tr("PAID RECEIPTS","RESIT DIBAYAR"),String.valueOf(total.transactions),host.gold,null);
+    host.metric(numbers,tr("AVERAGE RECEIPT","PURATA SETIAP RESIT"),
+      total.transactions==0?"—":rm(Math.round(total.sales/(double)total.transactions)),host.ink,null);
+    host.add(host.body,numbers,-1,-2);host.gap(host.body,13);
+
+    LinearLayout branchesCard=salesCard();
+    host.add(branchesCard,host.text(tr("Sales by branch","Jualan ikut cawangan"),18,host.ink,true),-1,-2);
+    host.gap(branchesCard,9);
+    if(scope.isEmpty())host.add(branchesCard,host.text(tr("No active branches","Tiada cawangan aktif"),12,host.muted,false),-1,-2);
+    for(BranchRow b:scope){
+      Day slice=dashboardTotal(dashboardDays(java.util.Collections.singletonList(b),from,to));
+      LinearLayout branchLine=host.col();salesLine(branchLine,b.name,rm(slice.sales)+" ›",host.gold,14);
+      host.add(branchLine,host.text(b.status,10,host.muted,false),-1,-2);
+      android.widget.ProgressBar bar=new android.widget.ProgressBar(host,null,android.R.attr.progressBarStyleHorizontal);
+      bar.setMax(1000);bar.setProgress(total.sales==0?0:(int)Math.round(1000.0*slice.sales/total.sales));
+      bar.setProgressTintList(android.content.res.ColorStateList.valueOf(colors[0]));
+      bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(host.surfaceAlt));
+      host.add(branchLine,bar,-1,11);host.gap(branchLine,9);
+      host.surfacePressFeedback(branchLine,10);branchLine.setOnClickListener(v->openSalesBranch(b));
+      host.add(branchesCard,branchLine,-1,-2);
+    }
+    finishSalesCard(branchesCard);
+    if(filtered==null||filtered.id.equals(accounts.branchId())){
+      LinearLayout items=salesCard();
+      host.add(items,host.text(tr("Sales by item","Jualan ikut barang"),18,host.ink,true),-1,-2);
+      host.gap(items,5);host.add(items,host.text(tr("Recorded on this phone · ","Direkod pada telefon ini · ")+accounts.branchName(),11,host.muted,false),-1,-2);
+      int[] units=host.soldNetBetween(from,to);boolean hasItems=false;
+      for(int i=0;i<Math.min(units.length,host.names.length);i++)if(units[i]>0){
+        hasItems=true;host.gap(items,9);
+        salesLine(items,host.names[i],units[i]+" unit",colors[i%3],14);
+      }
+      if(!hasItems){host.gap(items,8);host.add(items,host.text(tr("No items sold in this period","Tiada barang terjual dalam tempoh ini"),12,host.muted,false),-1,-2);}
+      finishSalesCard(items);
+
+    }
+    host.action(tr("View details  ›","Lihat Butiran  ›"),()->showSalesTransactions(scope,from,to));
+    host.action(tr("Opening / Closing · ","Buka / Tutup sesi · ")+accounts.branchName(),()->{
+      selectedBranchId=accounts.branchId();detailPeriod=0;host.activePage=17;host.draw();
+    });
+    host.action(tr("Full monthly report  ›","Laporan bulanan penuh  ›"),()->{
+      host.cashDailyMode=false;host.activePage=21;host.draw();
+    });
+    dataMessage();
+  }
+  private static final class SalesReceipt {
+    final String id, branch, date, clock, method, items;
+    final long total;
+    SalesReceipt(String id,String branch,String date,String clock,String method,long total,String items){
+      this.id=id;this.branch=branch;this.date=date;this.clock=clock;this.method=method;
+      this.total=total;this.items=items;
+    }
+  }
+  private String itemQuantities(JSONArray qty,boolean activeBranch){
+    if(qty==null)return "";
+    StringBuilder sb=new StringBuilder();
+    for(int i=0;i<qty.length();i++){
+      long count=qty.optLong(i);if(count<=0)continue;
+      if(sb.length()>0)sb.append('\n');
+      sb.append(count).append(" × ").append(activeBranch&&i<host.names.length?
+        host.names[i]:tr("Menu item ","Item menu ")+(i+1));
+    }
+    return sb.toString();
+  }
+  private void showSalesTransactions(List<BranchRow> scope,String from,String to){
+    if(!accounts.owner())return;
+    final String uid=accounts.ownerUid();
+    ArrayList<BranchRow> branches=new ArrayList<>(scope);
+    if(branches.isEmpty()){renderSalesTransactions(branches,from,to,null,false);return;}
+    ArrayList<Task<QuerySnapshot>> queries=new ArrayList<>();
+    for(BranchRow branch:branches)queries.add(db.collection("workspaces").document(uid)
+      .collection("branches").document(branch.id).collection("liveOrders")
+      .whereGreaterThanOrEqualTo("day",from).whereLessThanOrEqualTo("day",to)
+      .get(com.google.firebase.firestore.Source.SERVER));
+    host.message(tr("Loading receipts…","Memuatkan resit…"));
+    Tasks.whenAllSuccess(queries).addOnSuccessListener(results->{
+      if(accounts.owner()&&uid.equals(accounts.ownerUid())&&host.activePage==3)
+        renderSalesTransactions(branches,from,to,results,false);
+    }).addOnFailureListener(error->{
+      if(accounts.owner()&&uid.equals(accounts.ownerUid())&&host.activePage==3)
+        renderSalesTransactions(branches,from,to,null,true);
+    });
+  }
+  private void renderSalesTransactions(List<BranchRow> branches,String from,String to,
+      List<Object> remote,boolean offline){
+    ArrayList<SalesReceipt> receipts=new ArrayList<>();
+    Set<String> cloudIds=new HashSet<>();
+    final String active=accounts.branchId();
+    if(remote!=null)for(int i=0;i<remote.size();i++){
+      BranchRow branch=branches.get(i);
+      for(DocumentSnapshot doc:((QuerySnapshot)remote.get(i)).getDocuments()){
+        String id=doc.getId(),day=doc.getString("day");
+        cloudIds.add(branch.id+"/"+id);
+        if(!"PAID".equals(doc.getString("status"))||day==null)continue;
+        Long amount=doc.getLong("total"),number=doc.getLong("receiptNo");if(amount==null)continue;
+        com.google.firebase.Timestamp stamp=doc.getTimestamp("paidAt");
+        String clock=stamp==null?"":new SimpleDateFormat("HH:mm:ss",Locale.US).format(stamp.toDate());
+        String method=doc.getString("method");
+        Object q=doc.get("qty");
+        receipts.add(new SalesReceipt(number!=null&&number>0?"#"+number:"#"+id.substring(0,Math.min(8,id.length())),
+          branch.name,day,clock,method==null?tr("Unclassified","Belum dikelaskan"):method,
+          amount,itemQuantities(q instanceof List?new JSONArray((List<?>)q):null,branch.id.equals(active))));
+      }
+    }
+    boolean originalIncluded=false;
+    for(BranchRow branch:rows)originalIncluded|=BranchAccounts.LEGACY_BRANCH.equals(branch.id);
+    for(BranchRow branch:branches){
+      SharedPreferences original=host.getPreferences(0);
+      SharedPreferences pref=BranchAccounts.LEGACY_BRANCH.equals(branch.id)?original:
+        host.getSharedPreferences("warisan_branch_"+branch.id,0);
+      Map<String,Integer> copied=new HashMap<>();
+      if(originalIncluded&&branch.hasCopiedLocalData)
+        copied.putAll(BranchDataAudit.frequencies(BranchDataAudit.ledger(original,"stock_sales")));
+      JSONArray local;
+      try{local=new JSONArray(pref.getString("stock_sales","[]"));}catch(Exception error){continue;}
+      for(int i=0;i<local.length();i++){
+        JSONObject sale=local.optJSONObject(i);
+        if(sale==null||sale.optBoolean("refunded",false))continue;
+        if(!copied.isEmpty()){
+          String key=BranchDataAudit.signature(sale);Integer matches=copied.get(key);
+          if(matches!=null&&matches>0){copied.put(key,matches-1);continue;}
+        }
+        String day=host.entryDay(sale),cloud=sale.optString("liveOrderId","");
+        if(day.compareTo(from)<0||day.compareTo(to)>0)continue;
+        if(!cloud.isEmpty()&&(cloudIds.contains(branch.id+"/"+cloud)||!cloudIds.add(branch.id+"/"+cloud)))continue;
+        String clock=sale.optString("time","");
+        if(clock.length()>=16)clock=clock.substring(11);
+        String method=sale.optString("method",sale.optString("paymentMethod",tr("Unclassified","Belum dikelaskan")));
+        int no=sale.optInt("order",-1);
+        receipts.add(new SalesReceipt(no>0?"#"+no:"#"+(i+1),branch.name,day,clock,method,
+          host.saleTotal(sale),itemQuantities(sale.optJSONArray("qty"),branch.id.equals(active))));
+      }
+    }
+    receipts.sort((a,b)->{int d=b.date.compareTo(a.date);return d!=0?d:b.clock.compareTo(a.clock);});
+    android.widget.ScrollView scroll=new android.widget.ScrollView(host);
+    LinearLayout content=host.col();content.setPadding(host.dp(13),host.dp(9),host.dp(13),host.dp(14));
+    content.setBackgroundColor(host.cream);scroll.addView(content);
+    host.add(content,host.text(from.equals(to)?from:from+" – "+to,13,host.muted,true),-1,-2);
+    host.gap(content,10);
+    host.add(content,host.text(tr("Recent paid transactions","Transaksi dibayar terkini"),16,host.ink,true),-1,-2);
+    if(offline)host.add(content,host.text(tr("Cloud unavailable. Showing only saved phone receipts.","Cloud belum dapat dibaca. Hanya resit pada telefon dipaparkan."),12,host.muted,false),-1,-2);
+    if(receipts.isEmpty())host.add(content,host.text(tr("No receipts available for this period.","Tiada resit tersedia bagi tempoh ini."),12,host.muted,false),-1,-2);
+    for(int i=0;i<Math.min(100,receipts.size());i++){
+      SalesReceipt r=receipts.get(i);LinearLayout box=salesCard();
+      String payment=r.method.trim().toLowerCase(Locale.ROOT);
+      boolean platform=SatayDelivery.index(r.method)>=0;
+      int color=platform?SataySalesCharts.platform(host):qrMethod(r.method)?SataySalesCharts.qr(host):
+        payment.contains("tunai")||payment.contains("cash")?SataySalesCharts.cash(host):SataySalesCharts.other(host);
+      salesLine(box,r.id,rm(r.total),color,15);host.gap(box,6);
+      host.add(box,host.text(r.date+" · "+r.clock+" · "+r.method,12,host.muted,false),-1,-2);
+      host.add(box,host.text(r.branch,11,host.muted,false),-1,-2);
+      host.surfacePressFeedback(box,18);
+      box.setOnClickListener(v->host.darkBuilder().setTitle(tr("Receipt ","Resit ")+r.id)
+        .setMessage(r.branch+"\n"+r.date+" · "+r.clock+" · "+r.method+"\n\n"+
+          (r.items.isEmpty()?tr("Item quantities unavailable","Butiran kuantiti tidak tersedia"):r.items)
+          +"\n\n"+(platform?tr("Platform sale: ","Jualan platform: "):
+            tr("Amount received: ","Jumlah diterima: "))+rm(r.total))
+        .setPositiveButton(tr("Close","Tutup"),null).show());
+      host.gap(content,7);host.add(content,box,-1,-2);
+    }
+    if(receipts.size()>100)host.add(content,host.text(tr("Latest 100 receipts shown. Select a shorter period for older receipts.",
+      "100 resit terkini dipaparkan. Pilih tempoh lebih pendek untuk resit lama."),12,host.muted,false),-1,-2);
+    boolean localVisible=false;for(BranchRow b:branches)localVisible|=b.id.equals(active);
+    if(localVisible){
+      LinearLayout gifts=salesCard();salesLine(gifts,"Giveaway","RM0",SataySalesCharts.other(host),16);
+      host.gap(gifts,6);
+      host.add(gifts,host.text(tr("Local records · Stock only, not sales","Rekod tempatan · Tolak stok, bukan jualan"),12,host.muted,false),-1,-2);
+      Map<String,Long> counts=host.giveawayCounts(from,to);
+      if(counts.isEmpty())host.add(gifts,host.text(tr("No giveaways","Tiada giveaway"),12,host.muted,false),-1,-2);
+      for(Map.Entry<String,Long> gift:counts.entrySet()){
+        host.gap(gifts,6);salesLine(gifts,gift.getKey(),gift.getValue()+" unit",SataySalesCharts.other(host),13);
+      }
+      host.gap(content,10);host.add(content,gifts,-1,-2);
+    }
+    final android.app.AlertDialog dialog=host.darkBuilder().setTitle(tr("Sales details","Butiran jualan"))
+      .setView(scroll).setPositiveButton(tr("Close","Tutup"),null)
+      .setNeutralButton(tr("Closing history","Rekod Closing"),(d,w)->{
+        if(branches.size()==1)showCloudClosingHistory(branches.get(0).id);
+        else host.closingHistory();
+      }).create();
+    host.applyDarkReportDialog(dialog);
+  }
+
   TreeMap<String,Day> overallDays(){return overallDays(false);}
   TreeMap<String,Day> overallDays(boolean includeArchived){
     TreeMap<String,Day> byDay=new TreeMap<>();
@@ -667,6 +831,7 @@ final class OwnerCashflow {
     host.metric(methods,"TUNAI",rm(total.cash),host.ink,null);
     host.metric(methods,"QR / DUITNOW",rm(total.qr),host.blue,null);
     host.add(host.body,methods,-1,-2);host.gap(host.body,10);
+    platformBreakdown(host.body,total);
     if(total.unknown>0)
       host.add(host.body,host.text("BAYARAN TIDAK DIKELASKAN: "+rm(total.unknown),
         12,host.gold,true),-1,-2);
@@ -702,7 +867,7 @@ final class OwnerCashflow {
     for(Map.Entry<String,Day> entry:overallDays().descendingMap().entrySet()){
       Day d=entry.getValue();
       host.add(host.body,host.text(entry.getKey()+"  ·  "+rm(d.sales)+
-        "  ·  Tunai "+rm(d.cash)+"  ·  QR "+rm(d.qr),12,host.ink,false),-1,-2);
+        "  ·  Tunai "+rm(d.cash)+"  ·  QR "+rm(d.qr)+platformLabel(d),12,host.ink,false),-1,-2);
       host.gap(host.body,4);
     }
     dataMessage();
@@ -761,6 +926,7 @@ final class OwnerCashflow {
     host.metric(pay,"QR / DUITNOW  ›",rm(total.qr),host.blue,
       ()->showQrHistory(chosen));
     host.add(host.body,pay,-1,-2);host.gap(host.body,9);
+    platformBreakdown(host.body,total);
     if(total.unknown>0)
       host.add(host.body,host.text(
         host.english()?"Uncategorized payments: "+rm(total.unknown)+
@@ -773,36 +939,11 @@ final class OwnerCashflow {
     host.add(host.body,count,-1,-2);host.gap(host.body,10);
     host.action("📒  REKOD CLOSING & DUIT KELUAR (CLOUD)",
       ()->showCloudClosingHistory(chosen.id));
-    if(chosen.id.equals(accounts.branchId())){
-      int branchLocalProfit=host.cashDailyMode?
-        host.businessProfit(host.selectedCashDay,true):
-        host.businessProfit(host.selectedMonth,false);
-      LinearLayout profitBox=host.row();
-      host.metric(profitBox,host.cashDailyMode?
-          "UNTUNG HARIAN POS TEMPATAN":"UNTUNG BULANAN POS TEMPATAN",
-        rm(branchLocalProfit),host.profitColor(branchLocalProfit),null);
-      host.add(host.body,profitBox,-1,-2);host.gap(host.body,6);
-      host.add(host.body,host.text(host.english()?
-          "Costs and profits come only from records on the active branch's phone. "+
-          "Cloud sales not saved locally are excluded from this profit.":
-          "Kos dan keuntungan hanya berdasarkan rekod pada telefon cawangan aktif. "+
-          "Jualan awan yang belum disimpan secara tempatan tidak termasuk dalam keuntungan ini.",
-        11,host.muted,false),-1,-2);
-      host.gap(host.body,8);
-    }else{
-      host.add(host.body,host.text(host.english()?
-          "Profit for this branch is unavailable because its business costs "+
-          "have not been synchronized from the branch's phone.":
-          "Keuntungan cawangan ini belum tersedia kerana kos perniagaannya "+
-          "belum diselaraskan daripada telefon cawangan tersebut.",
-        11,host.muted,false),-1,-2);
-      host.gap(host.body,8);
-    }
     host.add(host.body,host.text(host.english()?
-        "Tap TOTAL SALES above to view sales, QR payments, costs and "+
+        "Tap TOTAL SALES above to view sales, QR payments and "+
         "local history for this branch.":
         "Tekan JUMLAH JUALAN di atas untuk melihat laporan jualan, bayaran QR, "+
-        "kos dan sejarah tempatan cawangan ini.",12,host.muted,false),-1,-2);
+        "serta sejarah tempatan cawangan ini.",12,host.muted,false),-1,-2);
     host.gap(host.body,8);
     dataMessage();
   }
@@ -838,32 +979,6 @@ final class OwnerCashflow {
     host.add(host.body,host.text((english?"PERIOD · ":"TEMPOH · ")+
       detailPeriodLabel(),12,host.gold,true),-1,-2);
     host.gap(host.body,10);
-  }
-  private int localExpenseInPeriod(String from,String to,boolean personal){
-    if(detailPeriod==0)return personal?host.personalTotal(from,true):
-      host.operatingExpenseTotal(from,true);
-    if(detailPeriod==2){
-      String month=from.substring(0,7);
-      return personal?host.personalTotal(month,false):
-        host.operatingExpenseTotal(month,false);
-    }
-    try{
-      SimpleDateFormat iso=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
-      iso.setLenient(false);
-      Calendar cursor=Calendar.getInstance();cursor.setTime(iso.parse(from));
-      int total=0;
-      for(int i=0;i<7;i++){
-        String date=iso.format(cursor.getTime());
-        if(date.compareTo(to)>0)break;
-        total+=personal?host.personalTotal(date,true):
-          host.operatingExpenseTotal(date,true);
-        cursor.add(Calendar.DAY_OF_MONTH,1);
-      }
-      return total;
-    }catch(Exception ignored){
-      // A bad date must not silently turn unknown expenses into RM0 profit.
-      throw new IllegalArgumentException("Julat tarikh perbelanjaan tidak sah: "+from+" hingga "+to);
-    }
   }
   private void drawBranchSessionControls(BranchRow chosen){
     host.gap(host.body,14);
@@ -901,7 +1016,7 @@ final class OwnerCashflow {
     }
     final BranchRow chosen=branch;
     host.heading(chosen.name,
-      "SALE · "+chosen.status+" · Jualan, kos, graf dan sesi dalam satu halaman.");
+      "SALE · "+chosen.status+" · Jualan, graf dan sesi dalam satu halaman.");
     drawDetailPeriodControls();
     // Session actions must remain accessible while sales reports refresh,
     // including when Firestore is slow or temporarily unavailable.
@@ -923,6 +1038,7 @@ final class OwnerCashflow {
     host.metric(payment,"QR / DUITNOW",rm(total.qr),host.gold,
       ()->showQrHistory(chosen));
     host.add(host.body,payment,-1,-2);host.gap(host.body,8);
+    platformBreakdown(host.body,total);
     LinearLayout counts=host.row();
     host.metric(counts,"JUMLAH TRANSAKSI",String.valueOf(total.transactions),
       host.blue,null);
@@ -945,43 +1061,6 @@ final class OwnerCashflow {
     host.action("🧾  REKOD RESIT QR / TNG / DUITNOW",
       ()->showQrHistory(chosen,start(),end()));
     host.gap(host.body,12);
-    host.add(host.body,host.text("KOS & UNTUNG · REKOD TEMPATAN",13,host.gold,true),-1,-2);
-    host.gap(host.body,7);
-    if(chosen.id.equals(accounts.branchId())){
-      // Only this branch's locally stored receipts/costs are visible.
-      // Cloud sales from other phones must never be labelled local profit.
-      String first=start(),last=end();
-      int localSales=host.saleTotalBetween(first,last);
-      int cost=host.productCostBetween(first,last);
-      int operations=localExpenseInPeriod(first,last,false);
-      int branchLocalProfit=localSales-cost-operations;
-      int personal=localExpenseInPeriod(first,last,true);
-      LinearLayout local=host.row();
-      host.metric(local,"JUALAN POS TEMPATAN",rm(localSales),host.blue,null);
-      host.metric(local,"KOS PRODUK",rm(cost),host.ink,null);
-      host.add(host.body,local,-1,-2);host.gap(host.body,8);
-      LinearLayout expenses=host.row();
-      host.metric(expenses,"BELANJA OPERASI",rm(operations),host.ink,null);
-      host.metric(expenses,"UNTUNG POS TEMPATAN",rm(branchLocalProfit),
-        host.profitColor(branchLocalProfit),null);
-      host.add(host.body,expenses,-1,-2);host.gap(host.body,8);
-      host.add(host.body,host.text("Pengeluaran peribadi tempoh ini: "+rm(personal)+
-        "  ·  Baki pembekal semasa: "+rm(host.supplierDue()),12,host.muted,false),-1,-2);
-      host.gap(host.body,6);
-      host.add(host.body,host.text(host.english()?
-        "These costs and profits use only the active branch's local POS "+
-        "records, not overall cloud profit.":
-        "Kos dan keuntungan di sini hanya berdasarkan rekod POS tempatan "+
-        "cawangan aktif, bukan keuntungan keseluruhan awan.",11,host.muted,false),-1,-2);
-    }else{
-      host.add(host.body,host.text(host.english()?
-        "Cloud sales are available for this branch, but local costs and "+
-        "profit have not been synchronized from its phone. Costs are hidden "+
-        "to avoid incorrectly displaying RM0.":
-        "Jualan awan cawangan ini tersedia, tetapi kos dan keuntungan tempatan "+
-        "belum diselaraskan daripada telefon cawangan. Nilai kos disembunyikan "+
-        "supaya tidak tersalah dipaparkan sebagai RM0.",12,host.muted,false),-1,-2);
-    }
     if(chosen.id.equals(accounts.branchId())){
       host.gap(host.body,10);
       host.add(host.body,host.text("ITEM TERJUAL · REKOD TEMPATAN",12,host.gold,true),-1,-2);
@@ -1022,7 +1101,7 @@ final class OwnerCashflow {
       }
       host.add(host.body,host.text(
         "Ini sejarah duit keluar (termasuk pembekal/peribadi). "+
-        "Ia bukan jumlah tambahan untuk ditolak sekali lagi daripada untung POS.",
+        "Rekod ini berasingan daripada jumlah jualan.",
         11,host.muted,false),-1,-2);
     }
     host.gap(host.body,13);
@@ -1040,7 +1119,7 @@ final class OwnerCashflow {
           (figures.hasLocalSupplement?"Live + Rekod Lama":"Live"):"Rekod Lama";
         android.widget.TextView itemRow=host.text(
           dayDate+"     "+rm(figures.sales)+"\n"+kind+
-          "   ·   Tunai "+rm(figures.cash)+"   ·   QR "+rm(figures.qr),
+          "   ·   Tunai "+rm(figures.cash)+"   ·   QR "+rm(figures.qr)+platformLabel(figures),
           12,host.ink,false);
         itemRow.setPadding(host.dp(12),host.dp(11),host.dp(10),host.dp(11));
         itemRow.setBackground(host.shape(host.surface,10));
@@ -1061,6 +1140,10 @@ final class OwnerCashflow {
       .append("Jumlah Jualan: ").append(rm(total.sales)).append("\n")
       .append("Tunai: ").append(rm(total.cash)).append("\n")
       .append("QR/DuitNow: ").append(rm(total.qr)).append("\n")
+      .append("Jualan platform: ").append(rm(total.platformSales)).append("\n")
+      .append("  GrabFood: ").append(rm(total.grabFoodSales)).append("\n")
+      .append("  ShopeeFood: ").append(rm(total.shopeeFoodSales)).append("\n")
+      .append("  MISI Delivery: ").append(rm(total.misiDeliverySales)).append("\n")
       .append("Belum dikelaskan: ").append(rm(total.unknown)).append("\n")
       .append("Transaksi: ").append(total.transactions).append("\n")
       .append("-------------------------------\n");
@@ -1069,26 +1152,15 @@ final class OwnerCashflow {
       b.append(item.getKey()).append(" : ").append(rm(d.sales)).append("\n")
         .append("  Tunai ").append(rm(d.cash))
         .append("  QR ").append(rm(d.qr))
+        .append("  Platform ").append(rm(d.platformSales))
         .append("  TX ").append(d.transactions)
         .append("  ")
         .append(d.cloud?"Live":"Lama")
         .append(d.hasLocalSupplement?"+Lama":"")
         .append("\n");
     }
-    if(row.id.equals(accounts.branchId())){
-      String begin=host.selectedMonth+"-01",finish=host.selectedMonth+"-31";
-      b.append("-------------------------------\n")
-        .append("KOS & UNTUNG POS TEMPATAN SAHAJA\n")
-        .append("Jualan tempatan: ").append(rm(host.saleTotalBetween(begin,finish))).append("\n")
-        .append("Kos produk: ").append(rm(host.productCostBetween(begin,finish))).append("\n")
-        .append("Kos operasi: ").append(rm(host.operatingExpenseTotal(host.selectedMonth,false))).append("\n")
-        .append("Untung tempatan: ").append(rm(host.businessProfit(host.selectedMonth,false))).append("\n");
-    }else{
-      b.append("Kos branch lain belum diselaraskan.\n");
-    }
     b.append("-------------------------------\n")
-      .append("Data lama pada telefon lain mungkin belum sync.\n")
-      .append("Untung POS tempatan tidak termasuk semua jualan Cloud.\n");
+      .append("Data lama pada telefon lain mungkin belum sync.\n");
     return b.toString();
   }
   static final class QrReceipt {
@@ -1118,7 +1190,7 @@ final class OwnerCashflow {
     if(!accounts.owner())return;
     ensureLoaded();
     final String ownerId=accounts.ownerUid();
-    final String rangeLabel=from.equals(to)?from:period();
+    final String rangeLabel=from.equals(to)?from:from+" – "+to;
     final ArrayList<BranchRow> chosen=new ArrayList<>();
     for(BranchRow r:rows)if(selected==null||selected.id.equals(r.id))chosen.add(r);
     if(chosen.isEmpty()){
@@ -1228,6 +1300,7 @@ final class OwnerCashflow {
     host.darkBuilder().setTitle("Jualan "+branchName+" · "+day)
       .setMessage("Jumlah jualan: "+rm(value.sales)+
         "\nTunai: "+rm(value.cash)+"\nQR: "+rm(value.qr)+
+        "\nJualan platform: "+rm(value.platformSales)+
         "\nTransaksi: "+value.transactions+
         "\nBelum dikelaskan: "+rm(value.unknown)+
         "\nSumber: "+(value.cloud?"Firebase Live":"Rekod lama telefon Owner")+

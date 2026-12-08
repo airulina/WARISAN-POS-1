@@ -45,12 +45,18 @@ assert.ok(unified.indexOf('drawBranchSessionControls(chosen)') < unified.indexOf
 // Exact selected interval must reach sales/chart, local costs, QR receipts,
 // and the PDF export; PDF must filter source dates before summing totals.
 assert.match(cash, /new OwnerSalesChart\(host,chosen\.combined\(\),start\(\),end\(\)\)/);
-assert.match(cash, /localExpenseInPeriod\(first,last,false\)/);
+assert.match(cash, /host\.soldNetBetween\(localFrom,localTo\)/);
 assert.match(cash, /showQrHistory\(chosen,start\(\),end\(\)\)/);
 assert.match(cash, /OwnerReportPdf\.print\(host,chosen,period\(\),start\(\),end\(\),/);
 assert.match(chart, /entry\.getKey\(\)\.compareTo\(from\)<0\|\|entry\.getKey\(\)\.compareTo\(to\)>0/);
 assert.match(pdf, /if\(entry\.getKey\(\)\.compareTo\(from\)<0\|\|entry\.getKey\(\)\.compareTo\(to\)>0\)continue/);
 assert.match(pdf, /total\.add\(entry\.getValue\(\)\)/);
-assert.match(pdf, /sale=host\.saleTotalBetween\(from,to\)/);
+assert.match(pdf, /sold=local\?host\.soldNetBetween\(from,to\)/);
 
 console.log('PASS: compact horizontal graph, one-tap branch report, period/date, native Back and sessions');
+
+const satayChart=readFileSync(root+"SataySalesCharts.java","utf8");
+assert.match(satayChart,/measureText\(label\)<=2\*r-dp\(16\)/);
+assert.match(satayChart,/Math.max\(300,Math.ceil\(peak\/300.0\)\*300\)/);
+assert.match(cash,/tab.setMinHeight\(host.dp\(44\)\)/);
+assert.match(cash,/key.addView\(k,new LinearLayout.LayoutParams\(0,-2,1\)\)/);

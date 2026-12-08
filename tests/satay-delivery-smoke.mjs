@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+const base='app/src/main/java/my/warisan/pos/';
+const read=(name)=>readFileSync(base+name+'.java','utf8');
+const main=read('MainActivity'), live=read('LiveBranchStore'), report=read('OwnerCashflow');
+assert.match(main,/platformButtons[\s\S]*?branchAccounts\.owner\(\)[\s\S]*?SatayDelivery\.methods/);
+assert.match(main,/ClosingMath\.expectedCash\(opening,cash,expenses\)/);
+assert.match(main,/cash\+qr\+platform!=sales/);
+assert.match(main,/if\(!SatayDelivery\.isPlatform\(sale\.optString\("method"\)\)\)cash\.put\(out\)/);
+assert.match(live,/totals\.put\("qr",qr\+\(SatayDelivery\.isDirectQr\(method\)\?value:0L\)\)/);
+assert.match(live,/report\.put\(SatayDelivery\.TOTAL,platform-total\)/);
+assert.match(report,/SatayDelivery\.rank\(provider\)/);
+assert.match(report,/GrabFood.*ShopeeFood.*MISI Delivery/);
+assert.doesNotMatch(main+live+report,/platformPayoutDay|platformBankedCents|showDeliveryLedger|Belum Masuk Bank|SAHKAN DUIT MASUK/i);
+assert.equal(existsSync(base+'SatayDeliveryLedger.java'),false);
+console.log('PASS: platform sales still recognized once without pending bank settlement; cash/QR separated');

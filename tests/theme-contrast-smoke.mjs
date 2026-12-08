@@ -27,6 +27,9 @@ for (const [, id, body] of themeMatches) {
   for (const [label, foreground, backdrop] of [
     ['primary text on card', text, card],
     ['secondary text on card', subtle, card],
+    ['secondary text on alternate card', subtle, cardAlt],
+    ['secondary text on preview', subtle, background],
+    ['selected label on preview', accent, background],
     ['primary text on background', text, background],
     ['text on primary button', onPrimary, primary],
     ['text on accent button', onAccent, accent],
@@ -44,4 +47,14 @@ assert.match(mainSource, /WarisanTheme\.readableText\(color,surface,ink\)/,
   'Legacy labels need automatic contrast protection');
 assert.match(mainSource, /SYSTEM_UI_FLAG_LIGHT_STATUS_BAR/,
   'Light themes need dark system-bar icons');
+assert.match(themeSource, /readableText\(foreground,palette\.background,palette\.text\)/);
+assert.match(themeSource, /host\.add\(tile,preview,-2,-2\)/);
+assert.match(themeSource, /!settings\.contains\(KEY\)/);
 console.log('PASS: all six palettes and cross-theme readability safeguards');
+assert.match(mainSource,/selected\?blue:navOff,foreground=selected\?onPrimary:navOffText/);
+assert.match(mainSource,/tab\.setMinHeight\(dp\(48\)\)/);
+assert.match(mainSource,/neutral\.setTextColor\(WarisanTheme\.readableText\(blue,surface,ink\)\)/);
+assert.match(mainSource,/themedCheckoutButton\(ui\("Tunai"\),true\)/);
+assert.match(mainSource,/themedCheckoutButton\(method,false\)/);
+assert.match(mainSource,/fill\.addState\(disabledState,disabled\)/);
+assert.match(themeSource,/description\(p,english\)/);

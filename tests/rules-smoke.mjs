@@ -404,6 +404,39 @@ try{
   await assertSucceeds(updateDoc(d(staff,reqPath),{
     status:'COMPLETED',completedAt:serverTimestamp()
   }));
+  // The same transaction must settle the order at net price and update the report at net price.
+  const settleDiscount = ({total,originalTotal,discountCents,reported,method='QR',status='PAID'})=>
+    runTransaction(staff,async tx=>{
+      const order=await tx.get(d(staff,kuahOrder));
+      const report=await tx.get(d(staff,daily));
+      assert.equal(order.data().status,'PENDING');
+      tx.update(d(staff,daily),{
+        sales:report.data().sales+reported,
+        cash:report.data().cash+(method==='Tunai'?reported:0),
+        qr:report.data().qr+(method==='QR'?reported:0),
+        transactions:report.data().transactions+1,
+        lastPaymentId:'kuah-only',updatedAt:serverTimestamp()
+      });
+      tx.update(d(staff,kuahOrder),{
+        status,method,paidAt:serverTimestamp(),total,originalTotal,discountCents
+      });
+    });
+  await assertFails(settleDiscount({total:80,originalTotal:110,discountCents:30,reported:80}));
+  await assertFails(settleDiscount({total:80,originalTotal:100,discountCents:20,reported:100}));
+  await assertFails(settleDiscount({total:0,originalTotal:100,discountCents:100,reported:0}));
+  await assertFails(settleDiscount({total:120,originalTotal:100,discountCents:-20,reported:120}));
+  await assertFails(settleDiscount({total:80.5,originalTotal:100,discountCents:19.5,reported:80.5}));
+  await assertSucceeds(settleDiscount({total:80,originalTotal:100,discountCents:20,reported:80}));
+  const paidDiscount=(await getDoc(d(owner,kuahOrder))).data();
+  assert.equal(paidDiscount.status,'PAID');
+  assert.equal(paidDiscount.total,80);
+  assert.equal(paidDiscount.originalTotal,100);
+  assert.equal(paidDiscount.discountCents,20);
+  const reportAfterDiscount=(await getDoc(d(owner,daily))).data();
+  assert.equal(reportAfterDiscount.sales,80);
+  assert.equal(reportAfterDiscount.cash,0);
+  assert.equal(reportAfterDiscount.qr,80);
+  await assertFails(updateDoc(d(staff,kuahOrder),{discountCents:30,total:70}));
   // Blocking temporarily doesn't release the email for Owner signup.
   const membership=d(owner,branch+'/members/staff');
   const profile=d(owner,'staffProfiles/staff');

@@ -23,15 +23,16 @@ final class OwnerOverallReportPdf {
   private static final int NAVY=Color.rgb(13,35,58);
   private static final int BLUE=Color.rgb(61,123,198);
   private static final int GOLD=Color.rgb(201,150,51);
+  private static final int PLATFORM=Color.rgb(16,110,159);
   private static final int SOFT=Color.rgb(234,242,250);
   private static final int GRAY=Color.rgb(105,121,136);
   private OwnerOverallReportPdf(){}
 
   static final class BranchLine {
     final String name;
-    final long sales,cash,qr,transactions;
+    final long sales,platform,transactions;
     BranchLine(String name,OwnerCashflow.Day d){
-      this.name=name;this.sales=d.sales;cash=d.cash;qr=d.qr;transactions=d.transactions;
+      this.name=name;this.sales=d.sales;platform=d.platformSales;transactions=d.transactions;
     }
   }
 
@@ -45,10 +46,11 @@ final class OwnerOverallReportPdf {
     final OwnerCashflow.Day overall=new OwnerCashflow.Day();
     for(Map.Entry<String,OwnerCashflow.Day> e:totalsByDay.entrySet()){
       OwnerCashflow.Day src=e.getValue();
-      days.put(e.getKey(),new OwnerCashflow.Day(src.sales,src.cash,src.qr,src.transactions,false));
+      days.put(e.getKey(),new OwnerCashflow.Day(src.sales,src.cash,src.qr,src.transactions,false,
+        src.platformSales,src.grabFoodSales,src.shopeeFoodSales,src.misiDeliverySales));
       overall.add(src);
     }
-    WarisanPrinting.print(host,"Warisan POS · Semua Branch · "+month,out->{
+    WarisanPrinting.print(host,"Satay Corner · Semua Branch · "+month,out->{
       PDF_ENGLISH.set(host.english());
       PdfDocument pdf=new PdfDocument();
       try{
@@ -61,21 +63,29 @@ final class OwnerOverallReportPdf {
         metric(c,p,306,121,"TRANSAKSI",String.valueOf(overall.transactions),NAVY);
         metric(c,p,40,196,"TUNAI",money(overall.cash),NAVY);
         metric(c,p,306,196,"QR / DUITNOW",money(overall.qr),GOLD);
-        label(c,p,"GRAF JUALAN SEMUA BRANCH",40,301,14,NAVY,true);
-        chart(c,p,days,month,40,319,515,195);
-        label(c,p,"PECAHAN SETIAP BRANCH",40,552,13,NAVY,true);
-        int y=573;
-        tableHeader(c,p,y,"BRANCH","JUALAN","TRANSAKSI");y+=28;
+        metric(c,p,40,271,"JUALAN PLATFORM",money(overall.platformSales),PLATFORM);
+        metric(c,p,306,271,"BELUM DIKELASKAN",money(overall.unknown),GRAY);
+        if(overall.platformSales>0){
+          label(c,p,"GrabFood "+money(overall.grabFoodSales),40,353,9,PLATFORM,false);
+          label(c,p,"ShopeeFood "+money(overall.shopeeFoodSales),211,353,9,PLATFORM,false);
+          label(c,p,"MISI Delivery "+money(overall.misiDeliverySales),382,353,9,PLATFORM,false);
+        }
+        label(c,p,"GRAF JUALAN SEMUA BRANCH",40,378,14,NAVY,true);
+        chart(c,p,days,month,40,394,515,158);
+        label(c,p,"PECAHAN SETIAP BRANCH",40,579,13,NAVY,true);
+        int y=601;
+        branchHeader(c,p,y);y+=28;
         for(BranchLine branch:branches){
           if(y>759){
             pdf.finishPage(page);
             page=newPage(pdf,++number);c=page.getCanvas();
             header(c,p,"SAMBUNGAN · PECAHAN BRANCH",month);
-            y=136;tableHeader(c,p,y,"BRANCH","JUALAN","TRANSAKSI");y+=28;
+            y=136;branchHeader(c,p,y);y+=28;
           }
           if(y%2==0){p.setColor(SOFT);c.drawRect(40,y-15,555,y+8,p);}
           label(c,p,trim(branch.name,27),44,y,10,NAVY,false);
-          label(c,p,money(branch.sales),293,y,10,NAVY,false);
+          label(c,p,money(branch.sales),243,y,10,NAVY,false);
+          label(c,p,money(branch.platform),356,y,10,PLATFORM,false);
           label(c,p,String.valueOf(branch.transactions),479,y,10,NAVY,false);
           y+=24;
         }
@@ -85,18 +95,20 @@ final class OwnerOverallReportPdf {
         page=newPage(pdf,++number);c=page.getCanvas();
         header(c,p,"REKOD JUALAN MENGIKUT TARIKH · SEMUA BRANCH",month);
         y=136;
-        tableHeader(c,p,y,"TARIKH","JUALAN","TUNAI / QR");y+=28;
+        dayHeader(c,p,y);y+=28;
         for(Map.Entry<String,OwnerCashflow.Day> e:days.entrySet()){
           if(y>758){
             pdf.finishPage(page);
             page=newPage(pdf,++number);c=page.getCanvas();
             header(c,p,"SAMBUNGAN REKOD HARIAN",month);
-            y=136;tableHeader(c,p,y,"TARIKH","JUALAN","TUNAI / QR");y+=28;
+            y=136;dayHeader(c,p,y);y+=28;
           }
           OwnerCashflow.Day d=e.getValue();
           label(c,p,e.getKey(),44,y,10,NAVY,false);
-          label(c,p,money(d.sales),190,y,10,NAVY,false);
-          label(c,p,shortMoney(d.cash)+" / "+shortMoney(d.qr),344,y,10,NAVY,false);
+          label(c,p,shortMoney(d.sales),150,y,10,NAVY,false);
+          label(c,p,shortMoney(d.cash),260,y,10,NAVY,false);
+          label(c,p,shortMoney(d.qr),365,y,10,NAVY,false);
+          label(c,p,shortMoney(d.platformSales),466,y,10,PLATFORM,false);
           y+=23;
         }
         if(y>767){
@@ -121,7 +133,7 @@ final class OwnerOverallReportPdf {
   }
   private static void header(Canvas c,Paint p,String title,String period){
     p.setColor(NAVY);c.drawRect(0,0,595,96,p);
-    label(c,p,"WARISAN POS",40,38,20,Color.WHITE,true);
+    label(c,p,"SATAY CORNER",40,38,20,Color.WHITE,true);
     label(c,p,title,40,62,12,Color.WHITE,true);
     label(c,p,period,40,82,11,Color.WHITE,false);
   }
@@ -130,11 +142,20 @@ final class OwnerOverallReportPdf {
     label(c,p,name,x+11,y+23,10,GRAY,true);
     label(c,p,amount,x+11,y+49,16,tone,true);
   }
-  private static void tableHeader(Canvas c,Paint p,int y,String first,String second,String third){
+  private static void branchHeader(Canvas c,Paint p,int y){
     p.setColor(NAVY);c.drawRoundRect(new RectF(40,y-19,555,y+6),5,5,p);
-    label(c,p,first,44,y,10,Color.WHITE,true);
-    label(c,p,second,293,y,10,Color.WHITE,true);
-    label(c,p,third,459,y,10,Color.WHITE,true);
+    label(c,p,"BRANCH",44,y,10,Color.WHITE,true);
+    label(c,p,"JUALAN",243,y,10,Color.WHITE,true);
+    label(c,p,"PLATFORM",356,y,10,Color.WHITE,true);
+    label(c,p,"TRANSAKSI",479,y,10,Color.WHITE,true);
+  }
+  private static void dayHeader(Canvas c,Paint p,int y){
+    p.setColor(NAVY);c.drawRoundRect(new RectF(40,y-19,555,y+6),5,5,p);
+    label(c,p,"TARIKH",44,y,10,Color.WHITE,true);
+    label(c,p,"JUALAN",150,y,10,Color.WHITE,true);
+    label(c,p,"TUNAI",260,y,10,Color.WHITE,true);
+    label(c,p,"QR",365,y,10,Color.WHITE,true);
+    label(c,p,"PLATFORM",466,y,10,Color.WHITE,true);
   }
   private static void chart(Canvas c,Paint p,TreeMap<String,OwnerCashflow.Day> days,
       String month,int x,int y,int width,int height){
@@ -156,14 +177,24 @@ final class OwnerOverallReportPdf {
     for(Map.Entry<String,OwnerCashflow.Day> entry:days.entrySet()){
       if(!entry.getKey().startsWith(month+"-"))continue;
       float xx=left+i*space+space*.15f;
-      float bar=(bottom-top)*entry.getValue().sales/max;
-      p.setColor(BLUE);
-      c.drawRoundRect(new RectF(xx,bottom-bar,xx+Math.max(2,space*.7f),bottom),2,2,p);
+      float yy=bottom;
+      long[] parts=entry.getValue().parts();
+      int[] colors={GOLD,BLUE,PLATFORM,GRAY};
+      for(int j=0;j<parts.length;j++)if(parts[j]>0){
+        float heightPart=(bottom-top)*parts[j]/max;
+        p.setColor(colors[j]);
+        c.drawRect(xx,yy-heightPart,xx+Math.max(2,space*.7f),yy,p);
+        yy-=heightPart;
+      }
       if(count<=16||i%5==0)
         label(c,p,entry.getKey().substring(8),xx,bottom+14,8,GRAY,false);
       i++;
     }
-    label(c,p,"RM · Jualan harian gabungan",left,y+height-6,9,GRAY,false);
+    String[] methods={"Tunai","QR","Platform","Belum dikelaskan"};
+    int[] colors={GOLD,BLUE,PLATFORM,GRAY};
+    int[] offsets={0,70,125,208};
+    for(int j=0;j<methods.length;j++)label(c,p,"● "+methods[j],left+offsets[j],
+      y+height-6,9,colors[j],false);
   }
   private static void label(Canvas c,Paint p,String value,float x,float y,float size,int color,boolean bold){
     p.setColor(color);
@@ -178,3 +209,4 @@ final class OwnerOverallReportPdf {
     return text.length()<=max?text:text.substring(0,max-3)+"...";
   }
 }
+
