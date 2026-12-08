@@ -502,10 +502,11 @@ final class OwnerCashflow {
     long[] provider=SataySalesSeries.providerParts(day.platformSales,day.grabFoodSales,
       day.shopeeFoodSales,day.misiDeliverySales);
     String[] label={"GrabFood","ShopeeFood","MISI Delivery",tr("Unspecified platform","Platform tidak dinyatakan")};
-    for(int i=0;i<provider.length;i++)if(provider[i]>0){
-      host.add(box,host.text(label[i]+" · "+rm(provider[i]),12,host.muted,false),-1,-2);
+    for(int i:SatayDelivery.rank(provider)){
+      salesLine(box,label[i],rm(provider[i]),host.ink,13);
       host.gap(box,3);
     }
+    if(provider[3]>0)salesLine(box,label[3],rm(provider[3]),host.muted,12);
   }
   private String platformLabel(Day day){
     return day.platformSales>0?" · "+tr("Platform ","Platform ")+rm(day.platformSales):"";
@@ -550,8 +551,6 @@ final class OwnerCashflow {
     host.action(label+"  ▾",()->host.pickDay(tr("Select sales date","Pilih tarikh jualan"),day,value->{
       host.selectedCashDay=value;host.selectedMonth=value.substring(0,7);host.draw();
     }));
-    host.action(tr("Platform payments not yet deposited","Bayaran platform belum masuk bank"),
-      ()->host.showDeliveryLedger());
     if(!ready()){dataMessage();return;}
     duplicatedDataWarning();
     TreeMap<String,Day> days=dashboardDays(scope,from,to);
@@ -564,7 +563,7 @@ final class OwnerCashflow {
     host.add(summary,host.text(tr("TOTAL SALES","JUMLAH JUALAN"),13,host.gold,true),-1,-2);
     host.gap(summary,5);
     host.add(summary,host.text(rm(total.sales),30,host.ink,true),-1,-2);
-    host.gap(summary,5);host.add(summary,host.text(tr("Includes platform sales; bank payouts tracked separately.","Termasuk jualan platform; bayaran masuk bank direkod berasingan."),12,host.muted,false),-1,-2);
+    host.gap(summary,5);host.add(summary,host.text(tr("Includes recorded sales from each platform.","Termasuk jualan yang direkod untuk setiap platform."),12,host.muted,false),-1,-2);
     LinearLayout circle=host.row(),legend=host.col();
     SataySalesCharts donut=new SataySalesCharts(host,split,rm(total.sales));
     donut.setContentDescription(tr("Payment breakdown","Pecahan bayaran"));

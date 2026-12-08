@@ -656,7 +656,6 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
   int saleCountBetween(String start,String end){int total=0;JSONArray list=entries("stock_sales");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null||e.optBoolean("refunded",false))continue;String d=entryDay(e);if(d.compareTo(start)>=0&&d.compareTo(end)<=0){JSONArray q=e.optJSONArray("qty");if(q!=null)for(int n=0;n<q.length();n++)total+=Math.max(0,q.optInt(n));}}return total;}
   int transactionCountBetween(String start,String end){int total=0;JSONArray list=entries("stock_sales");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null||e.optBoolean("refunded",false))continue;String d=entryDay(e);if(d.compareTo(start)>=0&&d.compareTo(end)<=0)total++;}return total;}
   int[] soldNetBetween(String start,String end){int[] sold=new int[names.length];JSONArray list=entries("stock_sales");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null||e.optBoolean("refunded",false))continue;String d=entryDay(e);if(d.compareTo(start)<0||d.compareTo(end)>0)continue;JSONArray q=e.optJSONArray("qty");if(q!=null)for(int n=0;n<Math.min(q.length(),sold.length);n++)sold[n]+=Math.max(0,q.optInt(n));}return sold;}
-  void showDeliveryLedger(){new SatayDeliveryLedger(this).show();}
   int paymentKind(JSONObject e){if(e!=null&&SatayDelivery.isPlatform(e.optString("method")))return 4;String m=e==null?"":e.optString("method",e.optString("paymentMethod","")).trim().toLowerCase(Locale.US);if(m.contains("tunai")||m.equals("cash")||m.equals("edar"))return 1;if(m.contains("qr")||m.contains("touch")||m.contains("tng")||m.contains("duitnow")||m.contains("online")||m.contains("bank"))return 2;return 0;}
   int paymentTotalBetween(String start,String end,String methodPart){int wanted=methodPart.toLowerCase(Locale.US).contains("tunai")?1:2,total=0;JSONArray list=entries("stock_sales");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null||e.optBoolean("refunded",false))continue;String d=entryDay(e);if(d.compareTo(start)<0||d.compareTo(end)>0)continue;if(paymentKind(e)==wanted)total+=saleTotal(e);}return total;}
   int paymentUnknownBetween(String start,String end){int total=0;JSONArray list=entries("stock_sales");for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null||e.optBoolean("refunded",false))continue;String d=entryDay(e);if(d.compareTo(start)<0||d.compareTo(end)>0)continue;if(paymentKind(e)==0)total+=saleTotal(e);}return total;}
@@ -1102,10 +1101,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       add(body,text("ORDER TEMPATAN · "+branchAccounts.branchName(),13,gold,true),-1,-2);
       gap(body,7);
       drawPendingOrders();
-      if(branchAccounts.owner()){
-        action("Bayaran platform belum masuk bank",()->showDeliveryLedger());
-        ownerBranchOrders.draw();
-      }
+      if(branchAccounts.owner())ownerBranchOrders.draw();
       gap(body,12);
     }else if(activePage==1){
       if(branchAccounts.owner())branchAccounts.showStockBranches();
@@ -2861,7 +2857,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     add(box,choices,-1,-2);
     ArrayList<Button> platformButtons=new ArrayList<>();
     if(branchAccounts.owner()){
-      gap(box,9);add(box,text("FOOD ONLINE · BAYARAN MENUNGGU MASUK BANK",11,gold,true),-1,-2);
+      gap(box,9);add(box,text("JUALAN PLATFORM",11,gold,true),-1,-2);
       for(String method:SatayDelivery.methods()){
         Button button=new Button(this);button.setText(method);button.setAllCaps(false);
         add(box,button,-1,48);platformButtons.add(button);
@@ -2905,7 +2901,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
         if(quote==null||!branchAccounts.owner())return;
         dialog.dismiss();
         darkBuilder().setTitle("Rekod "+method+"?")
-          .setMessage("Jualan "+money(quote.netCents)+" direkod, tetapi bukan tunai atau QR. Anggaran masuk bank "+SatayDelivery.expectedDay(date())+".")
+          .setMessage(money(quote.netCents)+" terus masuk jumlah jualan "+method+". Ia tidak masuk baki tunai POS.")
           .setPositiveButton("Rekod", (d,w)->completePendingPayment(scope,index,day,orderNo,id,method,quote,quote.netCents,readyNow))
           .setNegativeButton("Batal",null).show();
       });
@@ -2932,29 +2928,28 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     boolean platform=SatayDelivery.isPlatform(method);
     if(tendered<quote.netCents||(!"Tunai".equals(method)&&!"QR".equals(method)&&!platform)
       ||(platform&&!branchAccounts.owner()))return;
-    String expected=platform?SatayDelivery.expectedDay(date()):"";
     Runnable finish=()->{
       if(scope!=posPrefs()){message("Bayaran Live disimpan di cawangan asal.");return;}
       JSONObject fresh=entries("pending_orders").optJSONObject(index);
       if(!matchesPendingPayment(fresh,day,orderNo,id,quote.originalCents))return;
-      recordPendingSettlement(index,id,method,quote,tendered,true,!readyNow,expected);
+      recordPendingSettlement(index,id,method,quote,tendered,true,!readyNow);
     };
     if(!id.isEmpty()){
       if(!live.usable()){message("Tiada internet. Pembayaran belum direkod di Cloud.");return;}
-      live.paid(id,method,quote,expected,()->rememberOrderCheckout(index,readyNow),()->finish.run());
+      live.paid(id,method,quote,()->rememberOrderCheckout(index,readyNow),()->finish.run());
     }else if(branchAccounts.staff()&&live.enabled()){
       message("Order ini tiada rekod cloud. Minta Owner semak.");
     }else finish.run();
   }
-  void restoreCloudPaymentLocal(int index,String id,String method,Long net,Long discount,String expected){
+  void restoreCloudPaymentLocal(int index,String id,String method,Long net,Long discount){
     SatayCheckoutDiscount quote=SatayCheckoutDiscount.settled(net,discount);
     JSONObject order=entries("pending_orders").optJSONObject(index);
     if(!id.isEmpty()&&quote!=null&&order!=null)
       recordPendingSettlement(index,id,method==null?"QR":method,quote,0,false,
-        order.optBoolean("awaitsPreparationOnPayment"),expected);
+        order.optBoolean("awaitsPreparationOnPayment"));
   }
   void recordPendingSettlement(int index,String id,String method,SatayCheckoutDiscount quote,
-      int tendered,boolean showReceipt,boolean needsPreparation,String expected){
+      int tendered,boolean showReceipt,boolean needsPreparation){
     try{
       JSONArray pending=entries("pending_orders");JSONObject o=pending.optJSONObject(index);
       if(o==null||o.optBoolean("paid",false)||o.optBoolean("cancelled",false)
@@ -2979,7 +2974,6 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
         sale.put("orderTime",o.optString("time",""));sale.put("paymentDate",date());
         sale.put("order",order);sale.put("total",due);sale.put("method",method);
         sale.put("refunded",false);sale.put("paid",true);sale.put("liveOrderId",id);
-        if(SatayDelivery.isPlatform(method)&&expected!=null)sale.put(SatayDelivery.EXPECTED,expected);
         sale.put("costTotal",cost);JSONArray quantities=new JSONArray();
         for(int n:purchased)quantities.put(n);sale.put("qty",quantities);
         if(quote.discountCents>0){
@@ -3056,7 +3050,6 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     if(discountCents>0)b.append(line(english()?"SUBTOTAL":"JUMLAH ASAL",money(due+discountCents)))
       .append(line(english()?"DISCOUNT":"DISKAUN","-"+money(discountCents)));
     b.append(line("JUMLAH",money(due))).append(line("BAYAR",method));
-    if(SatayDelivery.isPlatform(method))b.append(centerReceipt("BAYARAN PLATFORM PENDING"));
     if("Tunai".equals(method))b.append(line("TUNAI DITERIMA",money(tendered))).append(line("BAKI PULANGAN",money(tendered-due)));
     return b
       .append("================================\n       TERIMA KASIH!\n   Sila datang lagi.\n").append(ownerReceipt()).append("\n\n").toString();}
@@ -3180,7 +3173,6 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     }
     receiptRowLight(sheet,"JUMLAH",money(due),true);gap(sheet,8);
     receiptRowLight(sheet,"Kaedah bayaran",method,false);
-    if(SatayDelivery.isPlatform(method))receiptRowLight(sheet,"Masuk bank","Belum disahkan",false);
     if("Tunai".equals(method)){gap(sheet,6);receiptRowLight(sheet,"Tunai diterima",money(tendered),false);gap(sheet,6);receiptRowLight(sheet,"BAKI PULANGAN",money(tendered-due),true);}receiptRule(sheet);
     TextView thanks=text("TERIMA KASIH · SILA DATANG LAGI",12,receiptMuted,true);thanks.setGravity(Gravity.CENTER);add(sheet,thanks,-1,-2);
     String owner=ownerDisplay();if(!owner.isEmpty()){gap(sheet,8);TextView owned=text("DIMILIKI OLEH : "+owner,10,receiptMuted,true);owned.setGravity(Gravity.CENTER);add(sheet,owned,-1,-2);}

@@ -83,7 +83,7 @@ final class OwnerReportPdf {
           label(c,p,"GrabFood "+money(total.grabFoodSales),40,418,9,PLATFORM);
           label(c,p,"ShopeeFood "+money(total.shopeeFoodSales),211,418,9,PLATFORM);
           label(c,p,"MISI Delivery "+money(total.misiDeliverySales),382,418,9,PLATFORM);
-          note(c,p,"Pecahan platform termasuk dalam jumlah jualan; bukan semakan deposit bank.",40,438);
+          note(c,p,"Pecahan setiap platform sudah termasuk dalam jumlah jualan.",40,438);
         }
         title(c,p,"GRAF JUALAN MENGIKUT HARI",40,472,14,NAVY);
         drawSalesChart(c,p,days,period,40,490,515,214);

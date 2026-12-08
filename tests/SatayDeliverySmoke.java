@@ -1,4 +1,5 @@
 package my.warisan.pos;
+import java.util.Arrays;
 final class SatayDeliverySmoke {
   private static void check(boolean ok){if(!ok)throw new AssertionError();}
   public static void main(String[] args){
@@ -9,13 +10,9 @@ final class SatayDeliverySmoke {
     }
     check(!SatayDelivery.isPlatform("Tunai")&&!SatayDelivery.isDirectQr("Tunai"));
     check(!SatayDelivery.isPlatform("QR")&&SatayDelivery.isDirectQr("QR"));
-    check(SatayDelivery.expectedDay("2026-12-30").equals("2027-01-02"));
-    check(!SatayDelivery.isLate("2027-01-02","2027-01-02"));
-    check(SatayDelivery.isLate("2027-01-02","2027-01-03"));
-    check(SatayDelivery.parseBanked("12.15")==1215);
-    check(SatayDelivery.parseBanked("0")==0);
-    check(SatayDelivery.parseBanked("")==null&&SatayDelivery.parseBanked("-0.25")==null&&SatayDelivery.parseBanked("2.123")==null);
+    check(Arrays.equals(SatayDelivery.rank(new long[]{0,2000,1000,9999}),new int[]{1,2,0}));
+    check(Arrays.equals(SatayDelivery.rank(new long[]{1500,1500,2000,0}),new int[]{2,0,1}));
     check(ClosingMath.expectedCash(5000,1200,1500)==4700);
-    System.out.println("PASS: all three delivery methods, year rollover, manual net payout, separate till balance");
+    System.out.println("PASS: three platform totals, ranking by sales, cash closing unchanged");
   }
 }

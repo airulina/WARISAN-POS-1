@@ -361,7 +361,7 @@ final class LiveBranchStore {
         if(current==null||!cloudId.equals(current.optString("liveId","")))return;
         String state=doc.getString("status");
         if("PAID".equals(state)){
-          host.restoreCloudPaymentLocal(index,cloudId,doc.getString("method"),doc.getLong("total"),doc.getLong("discountCents"),doc.getString(SatayDelivery.EXPECTED));
+          host.restoreCloudPaymentLocal(index,cloudId,doc.getString("method"),doc.getLong("total"),doc.getLong("discountCents"));
         }else if("CANCELLED".equals(state))host.cancelPendingLocally(index);
       });
     }
@@ -651,7 +651,7 @@ final class LiveBranchStore {
     }).addOnSuccessListener(v->{busy=false;onSuccess.apply();})
       .addOnFailureListener(e->{busy=false;host.message("Batal Live gagal: "+e.getMessage());});
   }
-  void paid(String id,String method,SatayCheckoutDiscount quote,String expected,SaveIntent saveIntent,Done onSuccess){
+  void paid(String id,String method,SatayCheckoutDiscount quote,SaveIntent saveIntent,Done onSuccess){
     if(!usable()||busy){host.message("Live offline. Bayaran belum direkod. Jangan tekan berulang kali.");return;}
     boolean platform=SatayDelivery.isPlatform(method);
     if(quote==null||(!"Tunai".equals(method)&&!"QR".equals(method)&&!platform)
@@ -692,7 +692,6 @@ final class LiveBranchStore {
       Map<String,Object> settlement=new HashMap<>();
       settlement.put("status","PAID");settlement.put("method",method);
       settlement.put("paidAt",FieldValue.serverTimestamp());
-      if(platform)settlement.put(SatayDelivery.EXPECTED,expected);
       if(quote.discountCents>0){
         settlement.put("total",value);settlement.put("originalTotal",original);
         settlement.put("discountCents",(long)quote.discountCents);
