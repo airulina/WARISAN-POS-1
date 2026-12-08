@@ -10,13 +10,14 @@ final class SatayCheckoutDiscount {
     this.netCents=originalCents-discountCents;
   }
 
-  /** Blank selects no discount; fractional/negative/over-total discounts are not valid. */
-  static SatayCheckoutDiscount parse(int originalCents,String input) {
+  /** Parse a ringgit amount as exact whole sen, never rounded. Blank means zero. */
+  static SatayCheckoutDiscount parseRm(int originalCents,String input) {
     String value=input==null?"":input.trim();
     if(value.isEmpty())return of(originalCents,0);
-    if(value.length()>10||!value.matches("[0-9]+"))return null;
-    try{return of(originalCents,Integer.parseInt(value));}
-    catch(NumberFormatException e){return null;}
+    if(value.length()>12||!value.matches("(?:[0-9]+(?:[.,][0-9]{1,2})?|[.,][0-9]{1,2})"))return null;
+    try{
+      return of(originalCents,new java.math.BigDecimal(value.replace(',','.')).movePointRight(2).intValueExact());
+    }catch(NumberFormatException|ArithmeticException error){return null;}
   }
 
   static SatayCheckoutDiscount of(int originalCents,int discountCents) {

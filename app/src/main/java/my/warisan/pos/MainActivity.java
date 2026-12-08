@@ -349,7 +349,6 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
         add(body,text("Belum ada akaun? Sign Up untuk pengguna baru sahaja.",12,muted,false),-1,-2);
         action("SIGN UP · DAFTAR AKAUN BAHARU",()->showNewUserSignup());
       }else{
-        showSignedInEmail();
         if(branchAccounts.staff()){
           add(body,text("Menyemak status branch pekerja di Firebase. "+
             "Akses hanya dibuka apabila branch berstatus BUKA.",13,gold,true),-1,-2);
@@ -373,7 +372,6 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     add(body,text("🏪  "+(branchAccounts.staff()?"BRANCH PEKERJA: ":"BRANCH AKTIF: ")+
       branchAccounts.branchName().toUpperCase(new Locale("ms","MY")),
       13,gold,true),-1,-2);
-    showSignedInEmail();
     // Menu is for product selection only. Opening/Closing and sales totals keep their own screens.
     gap(body,5);
     LinearLayout title=row();title.addView(text("Pilih menu",20,ink,true),new LinearLayout.LayoutParams(0,-2,1));TextView historyButton=chip("HISTORY",0xff203f61,gold);add(title,historyButton,-2,-2);historyButton.setOnClickListener(v->{
@@ -481,7 +479,6 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       gap(body,4);add(body,text(subtitle,12,muted,false),-1,-2);
     }
     gap(body,10);
-    if(branchAccounts!=null&&branchAccounts.active())showSignedInEmail();
   }
   // Account email comes from the currently authenticated Firebase user, never
   // from a saved local role or a shop's transaction preferences.
@@ -1099,22 +1096,11 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
         action("Semak kelulusan refund",()->staffSecurity.showMyRefunds());
       else action("‹  Kembali ke DUIT",()->{activePage=3;draw();});
     }else if(activePage==11){
-      heading(branchAccounts.owner()?"ORDER · SEMUA BRANCH":"Order belum bayar",
-        branchAccounts.owner()?"Order tempatan dan order Cloud branch lain, lengkap dengan nombor resit serta asal branch.":
-          "Order yang sudah confirm tetapi belum dibayar.");
+      heading(branchAccounts.owner()?"ORDER · SEMUA BRANCH":"PESANAN",
+        "Pesanan dibayar awal kekal di sini sampai kau tandakan siap.");
       add(body,text("ORDER TEMPATAN · "+branchAccounts.branchName(),13,gold,true),-1,-2);
       gap(body,7);
-      JSONArray pending=entries("pending_orders");int open=0;
-      for(int i=0;i<pending.length();i++){
-        JSONObject o=pending.optJSONObject(i);
-        if(o!=null&&!o.optBoolean("paid",false)&&!o.optBoolean("cancelled",false))open++;
-      }
-      if(open==0){
-        LinearLayout empty=col();empty.setPadding(dp(16),dp(18),dp(16),dp(18));
-        empty.setBackground(shape(surface,15));
-        add(empty,text("Tiada order tempatan belum bayar.",15,ink,true),-1,-2);
-        add(body,empty,-1,-2);
-      }else drawPendingOrders();
+      drawPendingOrders();
       if(branchAccounts.owner())ownerBranchOrders.draw();
       gap(body,12);
     }else if(activePage==1){
@@ -1228,6 +1214,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
         action("QR Kedai",()->openQrDuitNowSettings());
         add(body,text("Pilih gambar QR kedai untuk digunakan di semua cawangan.",12,muted,false),-1,-2);
         ownerSection("AKAUN & BACKUP");
+        showSignedInEmail();
         LinearLayout accounts=row();
         ownerTile(accounts,"Tukar Password","Password Owner",
           ()->ownerPassword.change());
@@ -1260,6 +1247,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
         "Akaun pekerja, branch aktif dan tetapan printer telefon.":"Akaun Owner, backup cloud dan salinan pada telefon.");
       action(branchAccounts.staff()?"‹  Kembali ke HARI INI":"‹  Kembali ke Setting",()->{activePage=branchAccounts.staff()?12:4;draw();});
       add(body,text("ACCOUNT",11,muted,true),-1,-2);gap(body,7);
+      showSignedInEmail();
       if(branchAccounts.staff()){
         action(english()?"🌐 Language: English":"🌐 Bahasa: Bahasa Melayu (Malaysia)",
           ()->chooseLanguage());
@@ -1275,9 +1263,6 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
         action("Owner · Sign in Google",()->{Intent signInIntent=googleSignInClient.getSignInIntent();startActivityForResult(signInIntent,RC_SIGN_IN);});
         action("Pekerja · Email + Password",()->staffSecurity.loginEmployee());
       }else{
-        String email=user.getEmail()==null?"Google Account":user.getEmail();
-        action("☁  "+email+(branchAccounts.staff()?" · PEKERJA":" · OWNER"),
-          ()->message("Akaun sedang aktif."));
         action(branchAccounts.staff()?"Log keluar Pekerja":"Log keluar Owner",()->{
           if(live!=null)live.stop();
           firebaseAuth.signOut();
@@ -1440,6 +1425,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
   void drawStaffSettings(){
     heading(english()?"SETTINGS":"SETTING",
       english()?"Employee app preferences":"Tetapan aplikasi pekerja sahaja.");
+    showSignedInEmail();
     add(body,text("PEKERJA · "+branchAccounts.branchName(),13,gold,true),-1,-2);
     gap(body,12);
     action("🖨  "+(english()?"Receipt printer / test print":"Printer resit / Uji cetak"),
@@ -2631,10 +2617,99 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     }finally{pdf.close();}}
   void editPhone(){EditText input=new EditText(this);input.setSingleLine(true);input.setInputType(android.text.InputType.TYPE_CLASS_PHONE);input.setText(posPrefs().getString("receipt_phone",""));input.setHint(ui("Contoh: 012-345 6789"));styleInput(input);
     darkBuilder().setTitle("No. telefon pada resit").setView(input).setPositiveButton("Simpan",(d,w)->{posPrefs().edit().putString("receipt_phone",input.getText().toString().trim()).apply();message("No. telefon resit disimpan");}).setNegativeButton("Batal",null).show();}
+  boolean orderStillPreparing(JSONObject order){
+    return order!=null&&order.optBoolean("paid")&&order.optBoolean("needsPreparation")
+      &&!order.optBoolean("cancelled")&&!order.optBoolean("refunded");
+  }
   void drawPendingOrders(){
-    JSONArray pending=entries("pending_orders");int open=0;for(int i=0;i<pending.length();i++){JSONObject o=pending.optJSONObject(i);if(o!=null&&!o.optBoolean("paid",false)&&!o.optBoolean("cancelled",false))open++;}
-    if(open==0)return;
-    for(int i=pending.length()-1;i>=0;i--){JSONObject o=pending.optJSONObject(i);if(o==null||o.optBoolean("paid",false)||o.optBoolean("cancelled",false))continue;final int index=i;LinearLayout card=col();card.setPadding(dp(13),dp(11),dp(13),dp(11));card.setBackground(shape(surface,13));LinearLayout top=row();top.addView(text("🏬 "+branchAccounts.branchName(),14,ink,true),new LinearLayout.LayoutParams(0,-2,1));add(top,text(money(o.optInt("total")),16,gold,true),-2,-2);add(card,top,-1,-2);gap(card,5);add(card,text("NO. RESIT · "+pendingOrderReceiptNumber(o)+"   ·   BELUM BAYAR",12,blue,true),-1,-2);gap(card,5);add(card,text(orderItemsText(o.optJSONArray("qty")),12,muted,false),-1,-2);gap(card,8);LinearLayout buttons=row();TextView pay=chip("BAYAR",blue,Color.WHITE),cancel=chip("BATAL ORDER",0xffc83f46,Color.WHITE),reprint=chip("PRINT ORDER",0xff203f61,gold);pay.setGravity(Gravity.CENTER);cancel.setGravity(Gravity.CENTER);reprint.setGravity(Gravity.CENTER);buttons.addView(pay,new LinearLayout.LayoutParams(0,dp(40),1));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(40),1);cp.leftMargin=dp(6);buttons.addView(cancel,cp);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,dp(40),1);rp.leftMargin=dp(6);buttons.addView(reprint,rp);add(card,buttons,-1,-2);pay.setOnClickListener(v->payPendingOrder(index));cancel.setOnClickListener(v->cancelPendingOrder(index));reprint.setOnClickListener(v->print(orderSlip(o)));add(body,card,-1,-2);gap(body,8);}
+    JSONArray pending=entries("pending_orders");
+    int unpaid=0,preparing=0;
+    for(int i=0;i<pending.length();i++){
+      JSONObject order=pending.optJSONObject(i);
+      if(orderStillPreparing(order))preparing++;
+      else if(order!=null&&!order.optBoolean("paid")&&!order.optBoolean("cancelled"))unpaid++;
+    }
+    if(preparing>0){
+      add(body,text("DAH BAYAR · BELUM SIAP ("+preparing+")",14,gold,true),-1,-2);gap(body,6);
+      for(int i=0;i<pending.length();i++){
+        JSONObject order=pending.optJSONObject(i);
+        if(orderStillPreparing(order))drawOrderCard(order,i,true);
+      }
+    }
+    if(unpaid>0){
+      add(body,text("BELUM BAYAR ("+unpaid+")",14,blue,true),-1,-2);gap(body,6);
+      for(int i=pending.length()-1;i>=0;i--){
+        JSONObject order=pending.optJSONObject(i);
+        if(order!=null&&!order.optBoolean("paid")&&!order.optBoolean("cancelled"))
+          drawOrderCard(order,i,false);
+      }
+    }
+    if(preparing+unpaid==0)add(body,text("Tiada pesanan tempatan yang perlu tindakan.",14,muted,false),-1,-2);
+  }
+  void orderCardAction(LinearLayout bar,String label,int background,Runnable action){
+    TextView button=chip(label,background,Color.WHITE);
+    button.setGravity(Gravity.CENTER);button.setMinHeight(dp(48));
+    LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
+    if(bar.getChildCount()>0)params.leftMargin=dp(6);
+    bar.addView(button,params);button.setOnClickListener(v->action.run());
+  }
+  android.widget.ImageButton orderPrintButton(String slip){
+    android.widget.ImageButton icon=new android.widget.ImageButton(this);
+    icon.setImageResource(R.drawable.ic_order_print);
+    icon.setColorFilter(WarisanTheme.readableText(gold,themeColor(0xff203f61),ink));
+    icon.setBackground(shape(0xff203f61,10));
+    icon.setContentDescription("Cetak slip pesanan");
+    icon.setOnClickListener(v->print(slip));return icon;
+  }
+  void drawOrderCard(JSONObject order,int index,boolean preparing){
+    LinearLayout card=col();card.setPadding(dp(13),dp(11),dp(13),dp(11));card.setBackground(shape(surface,13));
+    LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout info=col();
+    add(info,text("ORDER #"+String.format(Locale.US,"%04d",order.optInt("order"))+
+      " · "+money(order.optInt("total")),16,ink,true),-1,-2);
+    add(info,text(pendingOrderReceiptNumber(order),11,muted,false),-1,-2);
+    top.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+    add(top,orderPrintButton(orderSlip(order)),48,48);
+    add(card,top,-1,-2);gap(card,6);
+    if(preparing)add(card,text("DAH BAYAR · BELUM SIAP · "+order.optString("method"),12,gold,true),-1,-2);
+    add(card,text(orderItemsText(order.optJSONArray("qty")),13,ink,false),-1,-2);gap(card,8);
+    LinearLayout actions=row();
+    if(preparing){
+      android.content.SharedPreferences scope=posPrefs();
+      orderCardAction(actions,"TANDA SIAP",blue,()->markOrderPrepared(scope,index,order));
+    }else{
+      orderCardAction(actions,"BAYAR",blue,()->payPendingOrder(index,false));
+      orderCardAction(actions,"BAYAR & SIAP",0xff146347,()->payPendingOrder(index,true));
+    }
+    add(card,actions,-1,-2);
+    if(!preparing){
+      TextView cancel=chip("BATAL ORDER",0xff91333d,Color.WHITE);
+      cancel.setGravity(Gravity.CENTER);gap(card,6);add(card,cancel,-1,48);
+      cancel.setOnClickListener(v->cancelPendingOrder(index));
+    }
+    add(body,card,-1,-2);gap(body,8);
+  }
+  void markOrderPrepared(android.content.SharedPreferences scope,int index,JSONObject expected){
+    if(scope!=posPrefs())return;
+    try{
+      JSONArray pending=entries("pending_orders");
+      JSONObject order=pending.optJSONObject(index);
+      if(!orderStillPreparing(order)||order.optInt("order")!=expected.optInt("order")
+        ||!entryDay(order).equals(entryDay(expected))
+        ||!order.optString("liveId").equals(expected.optString("liveId")))return;
+      order.put("needsPreparation",false);order.put("preparedTime",timestamp());
+      if(!scope.edit().putString("pending_orders",pending.toString()).commit())throw new IOException();
+      draw();message("Pesanan ditandakan siap. Tiada bayaran tambahan.");
+    }catch(Exception e){message("Status siap tidak disimpan. Cuba lagi.");}
+  }
+  boolean rememberOrderCheckout(int index,boolean readyNow){
+    try{
+      JSONArray pending=entries("pending_orders");
+      JSONObject order=pending.optJSONObject(index);
+      if(order==null||order.optBoolean("paid")||order.optBoolean("cancelled"))return false;
+      order.put("awaitsPreparationOnPayment",!readyNow);
+      return posPrefs().edit().putString("pending_orders",pending.toString()).commit();
+    }catch(Exception e){return false;}
   }
   String pendingOrderReceiptNumber(JSONObject o){
     String branch=branchAccounts.branchId();
@@ -2644,7 +2719,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
       dateValue.replace("-","")+"-"+String.format(Locale.US,"%04d",o.optInt("order"));
   }
   String orderItemsText(JSONArray q){StringBuilder b=new StringBuilder();if(q!=null)for(int i=0;i<Math.min(q.length(),names.length);i++){int n=q.optInt(i);if(n>0){if(b.length()>0)b.append("  •  ");b.append(names[i]).append(" × ").append(n);}}return b.toString();}
-  String orderSlip(JSONObject o){StringBuilder b=new StringBuilder();b.append(centerReceipt(posPrefs().getString("shop_name","SATAY CORNER"))).append("--------------------------------\n").append(centerReceipt("SLIP ORDER")).append(line("No. Resit",pendingOrderReceiptNumber(o))).append(line("Branch",branchAccounts.branchName())).append(line("Masa",o.optString("time"))).append("--------------------------------\n");JSONArray q=o.optJSONArray("qty");if(q!=null)for(int i=0;i<Math.min(q.length(),names.length);i++){int n=q.optInt(i);if(n>0)b.append(names[i]).append("\n").append(line("  "+n+" x "+money(prices[i]),money(n*prices[i])));}return b.append("--------------------------------\n").append(line("JUMLAH",money(o.optInt("total")))).append(centerReceipt("BELUM BAYAR")).append("\n\n").toString();}
+  String orderSlip(JSONObject o){StringBuilder b=new StringBuilder();b.append(centerReceipt(posPrefs().getString("shop_name","SATAY CORNER"))).append("--------------------------------\n").append(centerReceipt("SLIP ORDER")).append(line("No. Resit",pendingOrderReceiptNumber(o))).append(line("Branch",branchAccounts.branchName())).append(line("Masa",o.optString("time"))).append("--------------------------------\n");JSONArray q=o.optJSONArray("qty");if(q!=null)for(int i=0;i<Math.min(q.length(),names.length);i++){int n=q.optInt(i);if(n>0)b.append(names[i]).append("\n").append(line("  "+n+" x "+money(prices[i]),money(n*prices[i])));}if(o.optInt("discountCents")>0)b.append(line("Diskaun","-"+money(o.optInt("discountCents"))));return b.append("--------------------------------\n").append(line("JUMLAH",money(o.optInt("total")))).append(centerReceipt(o.optBoolean("paid")?(orderStillPreparing(o)?"DAH BAYAR / BELUM SIAP":"DAH BAYAR"):"BELUM BAYAR")).append("\n\n").toString();}
   void confirmOrder(){
     if(sum()<=0){message("Tambah menu dahulu");return;}
     int[] purchased=Arrays.copyOf(qty,qty.length);
@@ -2685,7 +2760,17 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
       message(cloudId.isEmpty()?"Order gagal disimpan.":"Order disimpan di cloud tetapi telefon gagal simpan. JANGAN buat order baru; semak pemulihan Live.");
     }
   }
-  void showOrderConfirmed(int order,String slip){LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(8));box.setBackground(shape(surface,18));TextView title=text("ORDER #"+String.format(Locale.US,"%04d",order)+" DISAHKAN",20,ink,true);add(box,title,-1,-2);gap(box,8);add(box,text("Order disimpan sebagai BELUM BAYAR.",14,muted,false),-1,-2);add(box,text("Print slip untuk dapur / rujukan jika perlu.",13,muted,false),-1,-2);gap(box,12);AlertDialog dialog=darkBuilder().setView(box).setPositiveButton("PRINT ORDER",(d,w)->print(slip)).setNegativeButton("TERUSKAN TANPA PRINT",null).create();dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ink);});dialog.show();}
+  void showOrderConfirmed(int order,String slip){
+    LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(8));box.setBackground(shape(surface,18));
+    LinearLayout heading=row(); heading.setGravity(Gravity.CENTER_VERTICAL);
+    heading.addView(text("ORDER #"+String.format(Locale.US,"%04d",order)+" DISAHKAN",20,ink,true),
+      new LinearLayout.LayoutParams(0,-2,1));
+    add(heading,orderPrintButton(slip),48,48);add(box,heading,-1,-2);
+    gap(box,8);add(box,text("Order disimpan sebagai BELUM BAYAR.",14,muted,false),-1,-2);
+    AlertDialog dialog=darkBuilder().setView(box).setNegativeButton("TUTUP",null).create();
+    dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ink);});
+    dialog.show();
+  }
   void cancelPendingOrder(int index){JSONArray list=entries("pending_orders");JSONObject o=list.optJSONObject(index);if(o==null||o.optBoolean("paid",false)||o.optBoolean("cancelled",false)){message("Order ini sudah dibayar, dibatalkan atau tidak dijumpai.");return;}int order=o.optInt("order");LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(8));box.setBackground(shape(surface,18));add(box,text("BATAL ORDER #"+String.format(Locale.US,"%04d",order),20,0xffff6b6b,true),-1,-2);gap(box,8);add(box,text(orderItemsText(o.optJSONArray("qty")),13,ink,true),-1,-2);gap(box,6);add(box,text("Order belum dibayar. Jika dibatalkan, stok yang ditempah akan dipulangkan semula.",13,muted,false),-1,-2);AlertDialog dialog=darkBuilder().setView(box).setPositiveButton("BATAL ORDER",null).setNegativeButton("KEMBALI",null).create();dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button yes=dialog.getButton(AlertDialog.BUTTON_POSITIVE);yes.setTextColor(0xffff6b6b);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ink);yes.setOnClickListener(x->{
       JSONObject current=entries("pending_orders").optJSONObject(index);
       String liveId=current==null?"":current.optString("liveId","");
@@ -2713,7 +2798,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     for(int i=0;i<labels.length;i++){final int which=i;int background=colors!=null&&i<colors.length?colors[i]:0xff203f61;TextView choice=text(labels[i],15,Color.WHITE,true);choice.setTextColor(WarisanTheme.readableText(Color.WHITE,themeColor(background),ink));choice.setGravity(Gravity.CENTER_VERTICAL);choice.setPadding(dp(15),0,dp(15),0);choice.setBackground(shape(background,12));add(box,choice,-1,50);if(i<labels.length-1)gap(box,8);choice.setOnClickListener(v->{dialog.dismiss();onPick.accept(which);});}
     dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button b=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);if(b!=null){b.setTextColor(gold);b.setTypeface(null,Typeface.BOLD);}});dialog.show();
   }
-  void payPendingOrder(int index){
+  void payPendingOrder(int index,boolean readyNow){
     JSONObject order=entries("pending_orders").optJSONObject(index);
     if(order==null||order.optBoolean("paid",false)||order.optBoolean("cancelled",false)){
       message("Order ini sudah dibayar, dibatalkan atau tidak dijumpai.");return;
@@ -2726,16 +2811,18 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
 
     ScrollView scroll=new ScrollView(this);
     LinearLayout box=col();box.setPadding(dp(20),dp(16),dp(20),dp(12));scroll.addView(box);
-    add(box,text((english()?"PAY ORDER #":"BAYAR ORDER #")+
+    add(box,text((readyNow?"BAYAR & SIAP #":"BAYAR ORDER #")+
       String.format(Locale.US,"%04d",orderNo),20,ink,true),-1,-2);
     gap(box,8);
     add(box,text((english()?"Original total: ":"Jumlah asal: ")+money(original),14,muted,false),-1,-2);
     gap(box,8);
-    add(box,text(english()?"Discount (sen) · Optional":"Diskaun (sen) · Pilihan",13,ink,true),-1,-2);
+    add(box,text(english()?"Discount (RM) · Optional":"Diskaun (RM) · Pilihan",13,ink,true),-1,-2);
     EditText discount=new EditText(this);
-    discount.setSingleLine(true);discount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-    discount.setHint(english()?"Example: 20 for RM0.20":"Contoh: 20 untuk RM0.20");
+    discount.setSingleLine(true);
+    discount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+    discount.setHint(english()?"Example: 0.20":"Contoh: 0.20");
     styleInput(discount);add(box,discount,-1,-2);gap(box,8);
+    TextView discountLine=text("",14,ink,false);add(box,discountLine,-1,-2);gap(box,4);
     TextView total=text("",22,gold,true);add(box,total,-1,-2);
     TextView error=text("",12,0xffff6b6b,false);error.setVisibility(View.GONE);add(box,error,-1,-2);
     gap(box,9);
@@ -2747,11 +2834,13 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     add(box,choices,-1,-2);
     AlertDialog dialog=darkBuilder().setView(scroll).setNegativeButton("BATAL",null).create();
     Runnable refresh=()->{
-      SatayCheckoutDiscount quote=SatayCheckoutDiscount.parse(original,discount.getText().toString());
+      SatayCheckoutDiscount quote=SatayCheckoutDiscount.parseRm(original,discount.getText().toString());
       cash.setEnabled(quote!=null);qr.setEnabled(quote!=null);
+      discountLine.setText((english()?"Discount: ":"Diskaun: ")+
+        (quote==null?"—":(quote.discountCents==0?"":"− ")+money(quote.discountCents)));
       total.setText((english()?"Amount due: ":"Jumlah bayar: ")+(quote==null?"—":money(quote.netCents)));
-      error.setText(english()?"Use whole sen, less than the original total.":
-        "Isi sen dalam nombor bulat, kurang daripada jumlah asal.");
+      error.setText(english()?"Enter an RM amount, e.g. 0.20, below the original total.":
+        "Isi jumlah RM, contoh 0.20, kurang daripada jumlah asal.");
       error.setVisibility(quote==null?View.VISIBLE:View.GONE);
     };
     discount.addTextChangedListener(new android.text.TextWatcher(){
@@ -2760,18 +2849,18 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
       public void afterTextChanged(android.text.Editable e){}
     });
     cash.setOnClickListener(v->{
-      SatayCheckoutDiscount quote=SatayCheckoutDiscount.parse(original,discount.getText().toString());
+      SatayCheckoutDiscount quote=SatayCheckoutDiscount.parseRm(original,discount.getText().toString());
       if(quote==null)return;
       dialog.dismiss();
       showCashCheckout(quote.netCents,tendered->
-        completePendingPayment(scope,index,day,orderNo,id,"Tunai",quote,tendered));
+        completePendingPayment(scope,index,day,orderNo,id,"Tunai",quote,tendered,readyNow));
     });
     qr.setOnClickListener(v->{
-      SatayCheckoutDiscount quote=SatayCheckoutDiscount.parse(original,discount.getText().toString());
+      SatayCheckoutDiscount quote=SatayCheckoutDiscount.parseRm(original,discount.getText().toString());
       if(quote==null)return;
       dialog.dismiss();
       showStoredQrPayment(quote.netCents,()->
-        completePendingPayment(scope,index,day,orderNo,id,"QR",quote,quote.netCents));
+        completePendingPayment(scope,index,day,orderNo,id,"QR",quote,quote.netCents,readyNow));
     });
     dialog.setOnShowListener(v->styleDarkDialogNow(dialog));
     refresh.run();dialog.show();
@@ -2787,7 +2876,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
       &&id.equals(order.optString("liveId",""))&&order.optInt("total")==original;
   }
   void completePendingPayment(android.content.SharedPreferences scope,int index,String day,int orderNo,
-      String id,String method,SatayCheckoutDiscount quote,int tendered){
+      String id,String method,SatayCheckoutDiscount quote,int tendered,boolean readyNow){
     JSONObject order=entries("pending_orders").optJSONObject(index);
     if(scope!=posPrefs()||!matchesPendingPayment(order,day,orderNo,id,quote.originalCents)){
       message("Pesanan sudah dibayar, dibatalkan atau tidak ditemui.");return;
@@ -2797,21 +2886,24 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
       if(scope!=posPrefs()){message("Bayaran Live disimpan di cawangan asal.");return;}
       JSONObject fresh=entries("pending_orders").optJSONObject(index);
       if(!matchesPendingPayment(fresh,day,orderNo,id,quote.originalCents))return;
-      recordPendingSettlement(index,id,method,quote,tendered,true);
+      recordPendingSettlement(index,id,method,quote,tendered,true,!readyNow);
     };
     if(!id.isEmpty()){
       if(!live.usable()){message("Tiada internet. Pembayaran belum direkod di Cloud.");return;}
-      live.paid(id,method,quote,()->finish.run());
+      live.paid(id,method,quote,()->rememberOrderCheckout(index,readyNow),()->finish.run());
     }else if(branchAccounts.staff()&&live.enabled()){
       message("Order ini tiada rekod cloud. Minta Owner semak.");
     }else finish.run();
   }
   void restoreCloudPaymentLocal(int index,String id,String method,Long net,Long discount){
     SatayCheckoutDiscount quote=SatayCheckoutDiscount.settled(net,discount);
-    if(!id.isEmpty()&&quote!=null)recordPendingSettlement(index,id,method==null?"QR":method,quote,0,false);
+    JSONObject order=entries("pending_orders").optJSONObject(index);
+    if(!id.isEmpty()&&quote!=null&&order!=null)
+      recordPendingSettlement(index,id,method==null?"QR":method,quote,0,false,
+        order.optBoolean("awaitsPreparationOnPayment"));
   }
   void recordPendingSettlement(int index,String id,String method,SatayCheckoutDiscount quote,
-      int tendered,boolean showReceipt){
+      int tendered,boolean showReceipt,boolean needsPreparation){
     try{
       JSONArray pending=entries("pending_orders");JSONObject o=pending.optJSONObject(index);
       if(o==null||o.optBoolean("paid",false)||o.optBoolean("cancelled",false)
@@ -2844,6 +2936,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
         sales.put(sale);
       }
       o.put("paid",true);o.put("paidTime",timestamp());o.put("method",method);o.put("total",due);
+      o.put("needsPreparation",needsPreparation);o.remove("awaitsPreparationOnPayment");
       if(quote.discountCents>0){
         o.put("originalTotal",quote.originalCents);o.put("discountCents",quote.discountCents);
       }
@@ -2978,7 +3071,18 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
       JSONArray cash=entries("cash_entries");JSONObject out=new JSONObject();out.put("time",now);out.put("businessDay",entryDay(sale));out.put("month",entryDay(sale).substring(0,7));out.put("amount",-refund);out.put("category","Refund Customer");out.put("note","Refund transaksi "+sale.optString("time"));cash.put(out);
       sale.put("refunded",true);sale.put("refundTime",now);sale.put("refundAmount",refund);
       sale.put("refundApprovalId",approvalId);sales.put(saleIndex,sale);
-      android.content.SharedPreferences.Editor ed=posPrefs().edit().putString("stock_sales",sales.toString()).putString("stock_damage",damage.toString()).putString("cash_entries",cash.toString());if(!ed.commit())throw new IOException();
+      JSONArray pending=entries("pending_orders");
+      String liveId=sale.optString("liveOrderId");
+      for(int i=0;i<pending.length();i++){
+        JSONObject candidate=pending.optJSONObject(i);
+        if(!orderStillPreparing(candidate))continue;
+        if(!liveId.isEmpty()?liveId.equals(candidate.optString("liveId")):
+            candidate.optString("liveId").isEmpty()&&candidate.optInt("order",-1)==sale.optInt("order",-2)
+              &&entryDay(candidate).equals(entryDay(sale))){
+          candidate.put("refunded",true);break;
+        }
+      }
+      android.content.SharedPreferences.Editor ed=posPrefs().edit().putString("stock_sales",sales.toString()).putString("stock_damage",damage.toString()).putString("cash_entries",cash.toString()).putString("pending_orders",pending.toString());if(!ed.commit())throw new IOException();
       draw();message("Refund "+money(refund)+" direkod. Duit keluar dan stok rosak telah dikemas kini.");
       return true;
     }catch(Exception e){message("Refund gagal direkod.");return false;}

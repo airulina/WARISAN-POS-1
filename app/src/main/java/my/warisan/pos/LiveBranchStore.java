@@ -33,6 +33,7 @@ import org.json.JSONObject;
  */
 final class LiveBranchStore {
   interface Done {void apply();}
+  interface SaveIntent {boolean save();}
   private final MainActivity host;
   private final FirebaseFirestore db;
   private final BranchAccounts accounts;
@@ -648,9 +649,10 @@ final class LiveBranchStore {
     }).addOnSuccessListener(v->{busy=false;onSuccess.apply();})
       .addOnFailureListener(e->{busy=false;host.message("Batal Live gagal: "+e.getMessage());});
   }
-  void paid(String id,String method,SatayCheckoutDiscount quote,Done onSuccess){
+  void paid(String id,String method,SatayCheckoutDiscount quote,SaveIntent saveIntent,Done onSuccess){
     if(!usable()||busy){host.message("Live offline. Bayaran belum direkod. Jangan tekan berulang kali.");return;}
     if(quote==null||(!"Tunai".equals(method)&&!"QR".equals(method)))return;
+    if(!saveIntent.save()){host.message("Status pesanan belum dapat disimpan. Bayaran belum direkod.");return;}
     android.content.SharedPreferences scope=host.posPrefs();
     busy=true;DocumentReference ref=orders(id);
     db.runTransaction(tx->{
