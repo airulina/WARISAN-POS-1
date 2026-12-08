@@ -440,6 +440,7 @@ final class OwnerCashflow {
     host.heading("SALE · OWNER",
       english?"Daily sales and local profit. Choose a date to review history.":
         "Jualan dan keuntungan harian. Pilih tarikh untuk semak sejarah.");
+    host.action(english?"Smart Insights":"Ringkasan Pintar",()->new SatayOwnerInsightsPanel(host).show());
     host.action((english?"📅  SALES DATE: ":"📅  TARIKH JUALAN: ")+day+"  ▼",()->
       host.pickDay(english?"Select sales date":"Pilih tarikh jualan",day,value->{
         host.selectedCashDay=value;

@@ -119,16 +119,16 @@ private static final int RC_SIGN_IN = 9001;
   int count(){int n=0;for(int q:qty)n+=q;return n;}
   boolean unlimited(int id){return id==4;}
   String entryDay(JSONObject entry){String business=entry.optString("businessDay","");if(business.matches("\\d{4}-\\d{2}-\\d{2}"))return business;String time=entry.optString("time","");return time.length()>=10?time.substring(6,10)+"-"+time.substring(3,5)+"-"+time.substring(0,2):"";}
-  boolean hasOpeningStock(int id){JSONArray list=entries("stock_entries");for(int i=0;i<list.length();i++){JSONObject record=list.optJSONObject(i);if(record!=null&&record.optInt("item",-1)==id)return true;}return false;}
+  boolean hasOpeningStock(int id){JSONArray list=entries("stock_entries");for(int i=0;i<list.length();i++){JSONObject record=list.optJSONObject(i);if(record!=null&&record.optInt("item",-1)==id&&!"giveaway".equals(record.optString("type")))return true;}return false;}
   int[] stockForDay(int id,String target){
-    int[] summary=new int[6];long opening=0;JSONArray incoming=entries("stock_entries"),sales=entries("stock_sales"),damaged=entries("stock_damage"),distributed=entries("stock_distribution");
-    for(int i=0;i<incoming.length();i++){JSONObject e=incoming.optJSONObject(i);if(e==null||e.optInt("item",-1)!=id)continue;String day=entryDay(e),type=e.optString("type","restock");int value=e.optInt("qty",0);if(day.compareTo(target)<0)opening+=value;else if(day.equals(target)){if("restock".equals(type))summary[1]+=Math.max(0,value);else if("opening".equals(type)||"opening_adjustment".equals(type))opening+=value;}}
+    int[] summary=new int[6];long opening=0,giveaway=0;JSONArray incoming=entries("stock_entries"),sales=entries("stock_sales"),damaged=entries("stock_damage"),distributed=entries("stock_distribution");
+    for(int i=0;i<incoming.length();i++){JSONObject e=incoming.optJSONObject(i);if(e==null||e.optInt("item",-1)!=id)continue;String day=entryDay(e),type=e.optString("type","restock");int value=e.optInt("qty",0);if(day.compareTo(target)<0)opening+=value;else if(day.equals(target)){if("restock".equals(type))summary[1]+=Math.max(0,value);else if("opening".equals(type)||"opening_adjustment".equals(type))opening+=value;else if("giveaway".equals(type))giveaway+=Math.max(0,-(long)value);}}
     for(int i=0;i<sales.length();i++){JSONObject e=sales.optJSONObject(i);if(e==null||"edar".equals(e.optString("source")))continue;JSONArray q=e.optJSONArray("qty");if(q==null)continue;String day=entryDay(e);int value=Math.max(0,q.optInt(id));if(day.compareTo(target)<0)opening-=value;else if(day.equals(target))summary[2]+=value;}
     for(int i=0;i<distributed.length();i++){JSONObject e=distributed.optJSONObject(i);if(e==null||e.optInt("item",-1)!=id)continue;String day=entryDay(e);int net=Math.max(0,e.optInt("qty",0)-e.optInt("returned",0));if(day.compareTo(target)<0)opening-=net;else if(day.equals(target))summary[5]+=net;}
     for(int i=0;i<damaged.length();i++){JSONObject e=damaged.optJSONObject(i);if(e==null||e.optBoolean("stockReset",false)||e.optInt("item",-1)!=id)continue;boolean refund=e.optBoolean("refund",false);if(refund)continue; // Refunded items were already deducted by the original sale; never deduct them twice.
       String day=entryDay(e);int value=Math.max(0,e.optInt("qty"));if(day.compareTo(target)<0)opening-=value;else if(day.equals(target))summary[4]+=value;}
     JSONArray pending=entries("pending_orders");for(int i=0;i<pending.length();i++){JSONObject e=pending.optJSONObject(i);if(e==null||e.optBoolean("paid",false)||e.optBoolean("cancelled",false))continue;JSONArray q=e.optJSONArray("qty");if(q==null)continue;String day=entryDay(e);int value=Math.max(0,q.optInt(id));if(day.compareTo(target)<0)opening-=value;else if(day.equals(target))summary[2]+=value;}
-    summary[0]=(int)Math.max(0,Math.min(Integer.MAX_VALUE,opening));summary[3]=Math.max(0,summary[0]+summary[1]-summary[2]-summary[5]-summary[4]);return summary;
+    summary[0]=(int)Math.max(0,Math.min(Integer.MAX_VALUE,opening));summary[3]=(int)Math.max(0,Math.min(Integer.MAX_VALUE,(long)summary[0]+summary[1]-summary[2]-summary[5]-summary[4]-giveaway));return summary;
   }
   int[] stockToday(int id){return stockForDay(id,businessDay());}
   int stock(int id){
@@ -855,6 +855,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     add(body,text(soldInfo,11,confirmedSold?muted:0xffffb74d,false),-1,-2);gap(body,7);
     action("↻  SEMAK SEMULA REKOD JUALAN CLOUD",()->live.refreshPaidOrders());
     gap(body,7);
+    if(live.usable())action(english()?"Record giveaway":"Rekod giveaway",()->chooseGiveawayItem());
     add(body,text("Stok awal branch Live ditetapkan semasa Live diaktifkan. "+
       "Gunakan EDIT BAKI untuk pembetulan stok awal/semasa, bukan pembelian baru.",
       11,muted,false),-1,-2);gap(body,9);
@@ -1125,6 +1126,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       action("‹  Kembali ke semua Branch",()->{activePage=1;draw();});
       action("☁  Aktifkan Live branch ini",()->live.activate());
       action("Tarikh stok: "+selectedStockDay+"   ▼",()->chooseStockDay());boolean stockTodayView=businessDay().equals(selectedStockDay);
+      if(stockTodayView)action(english()?"Record giveaway":"Rekod giveaway",()->chooseGiveawayItem());
       for(int i=0;i<names.length;i++){final int id=i;if(posPrefs().getBoolean("menu_hidden_"+id,false))continue;if(unlimited(id)){action(names[id]+" · kuah ikut liter (tiada had unit)",()->message("Kuah kacang sentiasa boleh dijual."));continue;}
         int[] st=stockForDay(id,selectedStockDay);LinearLayout card=col();card.setPadding(dp(12),dp(10),dp(12),dp(10));card.setBackground(shape(surface,15));
         add(card,text(names[id],16,ink,true),-1,-2);gap(card,7);
@@ -1148,6 +1150,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       }else{
         java.util.ArrayList<Integer> tv=new java.util.ArrayList<>();java.util.ArrayList<String> lv=new java.util.ArrayList<>();try{java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US);java.util.Calendar a=java.util.Calendar.getInstance(),b=java.util.Calendar.getInstance();a.setTime(f.parse(rs));b.setTime(f.parse(re));int guard=0;while(!a.after(b)&&guard++<93){String d=f.format(a.getTime());tv.add(saleTotalBetween(d,d));lv.add(new java.text.SimpleDateFormat("d/M",Locale.US).format(a.getTime()));a.add(java.util.Calendar.DATE,1);}}catch(Exception ignored){}int[] totals=new int[tv.size()];String[] labels=new String[lv.size()];for(int i=0;i<tv.size();i++){totals[i]=tv.get(i);labels[i]=(i==0||i==tv.size()-1||i%5==0)?lv.get(i):"";}LinearLayout c=col();c.setPadding(dp(12),dp(12),dp(12),dp(8));c.setBackground(shape(surface,14));add(c,text("GRAF JUALAN · TARIKH DIPILIH",13,ink,true),-1,-2);add(c,new SalesChart(totals,labels),-1,205);add(body,c,-1,-2);gap(body,10);
       }
+      if(branchAccounts.owner())addGiveawaySummary(rs,re);
       addSalesBreakdown(rs,re);addPaymentBreakdown(rs,re);addRecentTransactions(rs,re);
       action("PREVIEW / SHARE / PRINT REPORT",()->previewSalesReportPrintShare());
       action("History customer / Refund",()->{if(salesReportMode==0)saleHistory(selectedDay);else if(salesReportMode==1)saleHistory(selectedMonth);else new AlertDialog.Builder(this).setTitle("History Tarikh Dipilih").setMessage("History transaksi untuk "+rs+" hingga "+re+" dipaparkan pada bahagian Transaksi Terkini di atas.").setPositiveButton("OK",null).show();});action("Export laporan Excel / PDF",()->exportMenu());
@@ -1881,11 +1884,108 @@ int price=distributionPrice(id);if(price<=0){message("Produk ini belum ditetapka
     }
 JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(index);if(e==null||e.optBoolean("paid",false)){message("Rekod sudah dibayar atau tidak dijumpai.");return;}int remaining=Math.max(0,e.optInt("qty")-e.optInt("returned"));if(remaining<=0){message("Semua stok Edar sudah dipulangkan.");return;}EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setHint("Maksimum "+remaining);styleInput(input);darkBuilder().setTitle("STOK PULANG").setMessage("Boleh pulang sehingga "+remaining+" unit. Stok pulang masuk semula ke Baki dan bukan Stok Rosak.").setView(input).setPositiveButton("PULANG",(d,w)->{try{int n=Integer.parseInt(input.getText().toString().trim());if(n<=0||n>remaining)throw new Exception();JSONArray fresh=entries("stock_distribution");JSONObject x=fresh.optJSONObject(index);if(x==null||x.optBoolean("paid",false))throw new Exception();x.put("returned",x.optInt("returned")+n);x.put("returnTime",timestamp());fresh.put(index,x);if(!posPrefs().edit().putString("stock_distribution",fresh.toString()).commit())throw new Exception();draw();message(n+" unit stok pulang masuk semula ke Baki.");}catch(Exception ex){message("Kuantiti stok pulang tidak sah.");}}).setNegativeButton("Batal",null).show();}
   void payDistribution(int index){try{JSONArray dist=entries("stock_distribution");JSONObject e=dist.optJSONObject(index);if(e==null||e.optBoolean("paid",false)){message("Rekod Edar ini sudah dibayar.");return;}int id=e.optInt("item"),sold=Math.max(0,e.optInt("qty")-e.optInt("returned")),total=sold*e.optInt("unitPrice"),day=0;if(sold<=0){e.put("paid",true);e.put("paidTime",timestamp());dist.put(index,e);posPrefs().edit().putString("stock_distribution",dist.toString()).commit();draw();message("Edar ditutup RM0 kerana semua stok dipulangkan.");return;}String saleDay=entryDay(e);JSONObject sale=new JSONObject();sale.put("time",timestamp());sale.put("businessDay",saleDay);sale.put("paymentDate",date());sale.put("source","edar");sale.put("total",total);sale.put("method","Edar");sale.put("refunded",false);sale.put("costTotal",restockCost(id,sold));JSONArray q=new JSONArray();for(int i=0;i<names.length;i++)q.put(i==id?sold:0);sale.put("qty",q);JSONArray sales=entries("stock_sales");sales.put(sale);e.put("paid",true);e.put("paidTime",timestamp());e.put("saleTotal",total);dist.put(index,e);android.content.SharedPreferences.Editor ed=posPrefs().edit().putString("stock_sales",sales.toString()).putString("stock_distribution",dist.toString()).putInt("sales_"+saleDay,posPrefs().getInt("sales_"+saleDay,0)+total);if(!ed.commit())throw new Exception();draw();message("Bayaran Edar "+money(total)+" masuk rekod jualan "+saleDay+".");}catch(Exception ex){message("Bayaran Edar gagal direkod.");}}
+  // Giveaways are inventory movements, never paid sales, cash entries or losses.
+  Map<String,Long> giveawayCounts(String start,String end){
+    Map<String,Long> result=new LinkedHashMap<>();
+    JSONArray records=entries("stock_entries");
+    for(int i=0;i<records.length();i++){
+      JSONObject e=records.optJSONObject(i);
+      if(e==null||!"giveaway".equals(e.optString("type")))continue;
+      String day=entryDay(e);
+      long units=-(long)e.optInt("qty",0);
+      if(day.compareTo(start)<0||day.compareTo(end)>0||units<=0)continue;
+      String name=e.optString("name","Item");
+      Long count=result.get(name);result.put(name,(count==null?0L:count)+units);
+    }
+    return result;
+  }
+  void addGiveawaySummary(String start,String end){
+    Map<String,Long> gifts=giveawayCounts(start,end);if(gifts.isEmpty())return;
+    LinearLayout card=col();card.setPadding(dp(14),dp(12),dp(14),dp(12));
+    card.setBackground(shape(surface,14));
+    add(card,text("GIVEAWAY · RM0",14,ink,true),-1,-2);
+    add(card,text(english()?"Free items, not included in sales totals.":"Barang percuma, tidak masuk jumlah jualan.",12,muted,false),-1,-2);
+    for(Map.Entry<String,Long> gift:gifts.entrySet())
+      add(card,text(gift.getKey()+" · "+gift.getValue()+" unit",13,ink,false),-1,-2);
+    add(body,card,-1,-2);gap(body,10);
+  }
+  void chooseGiveawayItem(){
+    if(!branchAccounts.owner())return;
+    if(live!=null&&(!live.inventoryChecked()||live.enabled()&&!live.usable())){
+      message(english()?"Wait for stock to sync before recording a giveaway.":"Tunggu stok selesai diselaraskan sebelum merekod giveaway.");return;
+    }
+    ArrayList<Integer> ids=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
+    for(int id=0;id<names.length;id++){
+      if(unlimited(id)||posPrefs().getBoolean("menu_hidden_"+id,false)||stock(id)<=0)continue;
+      ids.add(id);labels.add(names[id]+" · "+stock(id)+" unit");
+    }
+    if(ids.isEmpty()){message(english()?"No stock available for a giveaway.":"Tiada stok untuk giveaway.");return;}
+    darkBuilder().setTitle(english()?"Choose giveaway item":"Pilih item giveaway")
+      .setItems(labels.toArray(new String[0]),(d,w)->giveawayEntry(ids.get(w)))
+      .setNegativeButton("Batal",null).show();
+  }
+  void giveawayEntry(int id){
+    if(!branchAccounts.owner()||id<0||id>=names.length||unlimited(id))return;
+    final String branch=branchAccounts.ownerUid()+":"+branchAccounts.branchId();
+    final String title=names[id];
+    LinearLayout form=col();form.setPadding(dp(18),dp(6),dp(18),dp(8));
+    EditText units=new EditText(this);
+    units.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    units.setHint(english()?"Units, e.g. 5 or 10":"Bilangan, contoh 5 atau 10");
+    styleInput(units);add(form,units,-1,-2);
+    AlertDialog dlg=darkBuilder().setTitle("Giveaway · "+title)
+      .setMessage(english()?"Stock is reduced. RM0 is shown separately from sales.":"Stok ditolak. RM0 dipaparkan berasingan daripada jualan.")
+      .setView(form).setPositiveButton("Simpan",null).setNegativeButton("Batal",null).create();
+    dlg.setOnShowListener(v->{
+      styleDarkDialogNow(dlg);
+      dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+        if(!branchAccounts.owner()||!branch.equals(branchAccounts.ownerUid()+":"+branchAccounts.branchId())){dlg.dismiss();return;}
+        int n;
+        try{n=Integer.parseInt(units.getText().toString().trim());}
+        catch(NumberFormatException ignored){n=0;}
+        if(n<=0||n>100000||n>stock(id)){
+          message(english()?"Enter a quantity within available stock.":"Masukkan bilangan yang tidak melebihi baki stok.");return;
+        }
+        if(live!=null&&(!live.inventoryChecked()||live.enabled()&&!live.usable())){
+          message(english()?"Wait for stock to sync before recording a giveaway.":"Tunggu stok selesai diselaraskan sebelum merekod giveaway.");return;
+        }
+        final int amount=n;final String day=businessDay();
+        if(live!=null&&live.enabled()){
+          dlg.dismiss();
+          live.adjustStockDelta(id,-amount,"GIVEAWAY",()->{
+            if(!branchAccounts.owner()||!branch.equals(branchAccounts.ownerUid()+":"+branchAccounts.branchId()))return;
+            if(saveGiveawayRecord(id,title,day,amount,true)){
+              qty[id]=Math.min(qty[id],stock(id));
+              message(english()?"Giveaway saved.":"Giveaway direkod.");
+            }else message(english()?"Live stock was updated. Check Stock Adjustment History; do not enter it again.":
+              "Stok Live sudah ditolak. Semak Sejarah Perubahan Stok; jangan masukkan semula.");
+          });
+        }else if(saveGiveawayRecord(id,title,day,amount,false)){
+          qty[id]=Math.min(qty[id],stock(id));dlg.dismiss();draw();
+          message(english()?"Giveaway saved.":"Giveaway direkod.");
+        }else message(english()?"Could not save the giveaway. Stock was not changed.":"Giveaway tidak disimpan. Baki stok tidak diubah.");
+      });
+    });dlg.show();
+  }
+  boolean saveGiveawayRecord(int id,String name,String day,int amount,boolean cloud){
+    try{
+      JSONObject e=new JSONObject();e.put("time",timestamp());e.put("businessDay",day);
+      e.put("item",id);e.put("name",name);e.put("type","giveaway");e.put("qty",-amount);
+      if(cloud)e.put("cloudManaged",true);
+      JSONArray records=entries("stock_entries");records.put(e);
+      return posPrefs().edit().putString("stock_entries",records.toString()).commit();
+    }catch(JSONException ex){return false;}
+  }
   String salesReportReceipt(String start,String end){
     int total=saleTotalBetween(start,end),items=saleCountBetween(start,end),tx=transactionCountBetween(start,end),cash=paymentTotalBetween(start,end,"tunai"),qr=paymentTotalBetween(start,end,"qr");int[] sold=soldNetBetween(start,end);
     StringBuilder b=new StringBuilder();b.append(centerReceipt(posPrefs().getString("shop_name","SATAY CORNER"))).append("--------------------------------\n").append(centerReceipt("LAPORAN JUALAN")).append(line("Tempoh",start.equals(end)?start:start+" - "+end)).append("--------------------------------\n");
     for(int i=0;i<Math.min(sold.length,names.length);i++)if(sold[i]>0){String unit=i<3?" cucuk":i==5?" mangkuk":" unit";b.append(line(names[i],sold[i]+unit));}
-    b.append("--------------------------------\n").append(line("Jumlah item",String.valueOf(items))).append(line("Jumlah jualan",money(total))).append(line("Tunai",money(cash))).append(line("QR",money(qr))).append(line("Transaksi",String.valueOf(tx))).append("================================\n");return b.toString();
+    b.append("--------------------------------\n").append(line("Jumlah item",String.valueOf(items))).append(line("Jumlah jualan",money(total))).append(line("Tunai",money(cash))).append(line("QR",money(qr))).append(line("Transaksi",String.valueOf(tx)));
+    if(branchAccounts.owner()){Map<String,Long> gifts=giveawayCounts(start,end);if(!gifts.isEmpty()){
+      b.append("--------------------------------\n").append(centerReceipt("GIVEAWAY · RM0"));
+      for(Map.Entry<String,Long> gift:gifts.entrySet())b.append(line(gift.getKey(),gift.getValue()+" unit"));
+    }}
+    b.append("================================\n");return b.toString();
   }
   void previewSalesReportPrintShare(){String start=saleReportStart(),end=saleReportEnd(),printed=salesReportReceipt(start,end);LinearLayout sheet=col();sheet.setPadding(dp(18),dp(16),dp(18),dp(18));sheet.setBackground(shape(Color.WHITE,10));TextView t=text(printed,12,0xff26384c,false);t.setTypeface(Typeface.MONOSPACE);t.setTextIsSelectable(true);add(sheet,t,-1,-2);ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.addView(sheet);AlertDialog dlg=darkBuilder().setTitle("PREVIEW REPORT").setView(sc).setPositiveButton("PRINT",(d,w)->print(printed)).setNeutralButton("SHARE",(d,w)->shareReceiptImage(sheet,"report-jualan")).setNegativeButton("TUTUP",null).create();applyDarkReportDialog(dlg);}
 

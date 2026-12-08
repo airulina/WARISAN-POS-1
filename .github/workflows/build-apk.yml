@@ -96,6 +96,15 @@ jobs:
       - name: Verify Satay Corner branding and update
         run: node tests/satay-brand-update-smoke.mjs
 
+      - name: Verify Owner-only insights and giveaway
+        run: |
+          node tests/satay-owner-insights-smoke.mjs
+          mkdir -p /tmp/satay-insights
+          javac -encoding UTF-8 -d /tmp/satay-insights \
+            app/src/main/java/my/warisan/pos/SataySalesInsights.java \
+            tests/SataySalesInsightsSmoke.java
+          java -cp /tmp/satay-insights my.warisan.pos.SataySalesInsightsSmoke
+
       - name: Build APK
         run: gradle assembleDebug --no-daemon
 
