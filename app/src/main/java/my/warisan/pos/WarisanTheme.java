@@ -19,7 +19,7 @@ import android.widget.TextView;
 final class WarisanTheme {
   private static final String PREFS = "warisan_theme";
   private static final String KEY = "selected_theme";
-  static final String DEFAULT = "satay_premium";
+  static final String DEFAULT = "orange";
 
   static final class Palette {
     final String id,name,description;
@@ -72,6 +72,7 @@ final class WarisanTheme {
 
   static Palette byId(String id){
     for(Palette p:THEMES)if(p.id.equals(id))return p;
+    for(Palette p:THEMES)if(DEFAULT.equals(p.id))return p;
     return THEMES[0];
   }
   static Palette current(Context context){
@@ -82,10 +83,17 @@ final class WarisanTheme {
       settings.edit().putString("previous_theme",settings.getString(KEY,"classic"))
         .putString(KEY,DEFAULT).putBoolean("dark_orange_v3466",true).commit();
     }
-    if(!settings.getBoolean("premium_v34624",false)){
-      // One-time visual-only upgrade requested by the owner; previous choice remains selectable.
-      settings.edit().putString("theme_before_premium",settings.getString(KEY,DEFAULT))
-        .putString(KEY,DEFAULT).putBoolean("premium_v34624",true).commit();
+    // Restore the pre-redesign colors once, without reverting any layout.
+    // Respect an explicit choice of another palette made after installing Build 75.
+    if(!settings.getBoolean("palette_restored_v34625",false)){
+      String selected=settings.getString(KEY,DEFAULT);
+      String previous=settings.getString("theme_before_premium",DEFAULT);
+      SharedPreferences.Editor edit=settings.edit();
+      if("satay_premium".equals(selected)){
+        if("satay_premium".equals(previous))previous=DEFAULT;
+        edit.putString(KEY,previous);
+      }
+      edit.putBoolean("palette_restored_v34625",true).commit();
     }
     return byId(settings.getString(KEY,DEFAULT));
   }
