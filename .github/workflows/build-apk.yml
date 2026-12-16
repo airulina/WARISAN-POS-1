@@ -2,7 +2,7 @@ name: Build Satay Corner APK
 
 on:
   push:
-    branches: ["main", "ci/stock-apk-v346", "feat/satay-corner-brand-update-v3468"]
+    branches: ["main", "ci/stock-apk-v346", "feat/satay-corner-brand-update-v3468", "feat/satay-corner-premium-v34624"]
     tags: ["v*"]
   pull_request:
     branches: [main]
@@ -57,7 +57,7 @@ jobs:
             exit 1
           fi
 
-      - name: Verify six themes and readable text contrast
+      - name: Verify selectable themes and readable text contrast
         run: node tests/theme-contrast-smoke.mjs
 
       - name: Verify Owner profit and product charts
@@ -105,11 +105,28 @@ jobs:
             tests/SataySalesInsightsSmoke.java
           java -cp /tmp/satay-insights my.warisan.pos.SataySalesInsightsSmoke
 
+      - name: Verify premium Canvas UI and operational boundaries
+        run: node tests/satay-premium-ui-smoke.mjs
+
       - name: Build APK
         run: gradle assembleDebug --no-daemon
 
       - name: Verify APK package archive
         run: unzip -t app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Verify APK identity, version and original keystore certificate
+        run: |
+          set -euo pipefail
+          SDK_TOOLS="$(find "${ANDROID_HOME:?}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          EXPECTED=$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          "$SDK_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee /tmp/satay-certificate.txt
+          grep -Fi "$EXPECTED" /tmp/satay-certificate.txt
+          "$SDK_TOOLS/aapt" dump badging "$APK" > /tmp/satay-badging.txt
+          grep -F "package: name='my.warisan.pos'" /tmp/satay-badging.txt
+          CODE=$(awk '/^[[:space:]]*versionCode / {print $2}' app/build.gradle)
+          VERSION=$(awk '/^[[:space:]]*versionName / {gsub(/\047/, "", $2); print $2}' app/build.gradle)
+          grep -F "versionCode='$CODE' versionName='$VERSION'" /tmp/satay-badging.txt
 
       - uses: actions/upload-artifact@v4
         with:
