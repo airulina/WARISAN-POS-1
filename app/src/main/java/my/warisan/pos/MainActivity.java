@@ -516,6 +516,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       boolean selected=(activePage==page)||(worker&&page==5&&activePage==14)||(page==3&&(activePage==2||activePage==16||activePage==17||activePage==18||activePage==19||activePage==21||activePage==22))||(page==4&&((activePage>=4&&activePage<=9)||isOwnerManagementPage(activePage)));
       int background=selected?blue:navOff,foreground=selected?onPrimary:navOffText;
       TextView tab=text(labels[i],12,foreground,true);
+      if(premiumTheme){String[] glyphs={"⌂","▤","▥","⚙"};tab.setText(glyphs[i]+"\n"+ui(labels[i]));tab.setContentDescription(ui(labels[i]));}
       tab.setTextColor(WarisanTheme.readableText(foreground,background,ink));
       tab.setGravity(Gravity.CENTER);
       tab.setMinHeight(dp(48));
@@ -1046,7 +1047,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     LinearLayout tile=col();
     tile.setPadding(dp(10),dp(8),dp(10),dp(8));
     tile.setMinimumHeight(dp(68));
-    tile.setBackground(cardShape(12));
+    tile.setBackground(premiumPanel(12,false));
     surfacePressFeedback(tile,12);
     add(tile,text(name,13,ink,true),-1,-2);gap(tile,4);
     add(tile,text(detail,11,muted,false),-1,-2);
@@ -2767,7 +2768,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     icon.setOnClickListener(v->print(slip));return icon;
   }
   void drawOrderCard(JSONObject order,int index,boolean preparing){
-    LinearLayout card=col();card.setPadding(dp(13),dp(11),dp(13),dp(11));card.setBackground(shape(surface,13));
+    LinearLayout card=col();card.setPadding(dp(13),dp(11),dp(13),dp(11));card.setBackground(premiumPanel(13,preparing));
     LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
     LinearLayout info=col();
     add(info,text("ORDER #"+String.format(Locale.US,"%04d",order.optInt("order"))+
@@ -2915,7 +2916,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     disabled.setStroke(dp(1),surfaceAlt);
     int[] disabledState={-android.R.attr.state_enabled};
     android.graphics.drawable.StateListDrawable fill=new android.graphics.drawable.StateListDrawable();
-    fill.addState(disabledState,disabled);fill.addState(new int[0],normal);
+    fill.addState(disabledState,disabled);fill.addState(new int[0],premiumTheme&&primary?new SatayCanvas(dp(10),dp(1),0xff9c202c,0xff64151e,gold):normal);
     b.setTextColor(new android.content.res.ColorStateList(new int[][]{disabledState,new int[0]},new int[]{
       WarisanTheme.readableText(muted,surface,ink),WarisanTheme.readableText(foreground,background,ink)}));
     b.setBackgroundTintList(null);b.setStateListAnimator(null);b.setBackground(fill);
@@ -3110,7 +3111,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     TextView change=text("Masukkan jumlah tunai diterima",17,muted,true);add(form,change,-1,-2);
     AlertDialog dialog=darkBuilder().setTitle("Bayaran tunai").setView(form).setPositiveButton("Bayaran diterima",null).setNegativeButton("Batal",null).create();
     dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button next=dialog.getButton(AlertDialog.BUTTON_POSITIVE);next.setEnabled(false);
-      received.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){int tendered=cashCents(received);boolean enough=tendered>=due;next.setEnabled(enough);change.setText(ui(enough?"BAKI PULANGAN  "+money(tendered-due):tendered<0?"Masukkan jumlah tunai diterima":"Tunai belum cukup · kurang "+money(due-tendered)));change.setTextColor(enough?blue:muted);}public void afterTextChanged(android.text.Editable value){}});
+      received.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){int tendered=cashCents(received);boolean enough=tendered>=due;next.setEnabled(enough);change.setText(ui(enough?"BAKI PULANGAN  "+money(tendered-due):tendered<0?"Masukkan jumlah tunai diterima":"Tunai belum cukup · kurang "+money(due-tendered)));change.setTextColor(enough?(premiumTheme?gold:blue):muted);}public void afterTextChanged(android.text.Editable value){}});
       next.setOnClickListener(view->{int tendered=cashCents(received);if(tendered<due){message("Tunai diterima tidak mencukupi");return;}dialog.dismiss();receivedCallback.accept(tendered);});});dialog.show();}
   void showStoredQrPayment(int due,Runnable markPaid){
     if(!sharedPaymentQr.hasQr()){
