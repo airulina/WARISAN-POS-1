@@ -64,11 +64,16 @@ private static final int RC_SIGN_IN = 9001;
     new android.util.LruCache<String,Bitmap>(6*1024*1024){
       @Override protected int sizeOf(String key,Bitmap value){return value.getByteCount();}
     };
+  // Layout and Canvas components are independent of the selected palette.
   private android.graphics.drawable.Drawable premiumPanel(int radius,boolean emphasis){
-    if(!premiumTheme)return borderedCard(emphasis,radius);
-    return new SatayCanvas(dp(radius),dp(emphasis?2:1),
-      emphasis?0xff70232a:0xff382225,emphasis?0xff2e1115:0xff1c1416,
-      emphasis?gold:0xff694044);
+    return new SatayCanvas(dp(radius),dp(emphasis?2:1),surfaceAlt,surface,
+      emphasis?gold:surfaceAlt);
+  }
+  private android.graphics.drawable.Drawable primaryCanvas(int radius){
+    // Only darken a dark primary slightly; a light primary must preserve contrast.
+    int end=WarisanTheme.contrastRatio(onPrimary,Color.BLACK)>WarisanTheme.contrastRatio(onPrimary,Color.WHITE)
+      ?Color.rgb(Color.red(blue)*9/10,Color.green(blue)*9/10,Color.blue(blue)*9/10):blue;
+    return new SatayCanvas(dp(radius),dp(1),blue,end,gold);
   }
   private void premiumProductImage(LinearLayout card,int id){
     android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
@@ -103,19 +108,20 @@ private static final int RC_SIGN_IN = 9001;
     LinearLayout card=col();card.setPadding(dp(8),dp(8),dp(8),dp(8));
     card.setBackground(premiumPanel(13,qty[id]>0));
     premiumProductImage(card,id);gap(card,7);
-    TextView name=text(names[id],14,ink,true);name.setMinLines(2);name.setMaxLines(2);
+    TextView name=text(names[id],14,ink,true);name.setGravity(Gravity.CENTER);name.setMinLines(2);name.setMaxLines(2);
     name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(card,name,-1,-2);
-    add(card,text(money(prices[id]),16,gold,true),-1,-2);gap(card,3);
+    TextView price=text(money(prices[id]),16,gold,true);price.setGravity(Gravity.CENTER);add(card,price,-1,-2);gap(card,3);
     int available=unlimited(id)?Integer.MAX_VALUE:stock(id);
     String shownStock=unlimited(id)?"Stok: Tanpa had":(live!=null&&live.enabled()&&!live.usable()?
       "Baki terakhir (offline): ":"Baki stok: ")+available+" "+(id<3?"cucuk":"unit");
-    TextView stockLabel=text(shownStock,11,muted,false);stockLabel.setMinLines(2);
+    TextView stockLabel=text(shownStock,11,muted,false);stockLabel.setGravity(Gravity.CENTER);stockLabel.setMinLines(2);
     add(card,stockLabel,-1,-2);gap(card,5);
     LinearLayout controls=row();
     TextView minus=chip("−",surfaceAlt,ink),number=text(""+qty[id],15,ink,true),
       plus=chip("+",gold,onAccent);
     for(TextView control:new TextView[]{minus,number,plus}){
       control.setGravity(Gravity.CENTER);
+      control.setPadding(0,0,0,0);
       controls.addView(control,new LinearLayout.LayoutParams(0,dp(48),1));
     }
     minus.setContentDescription(ui("Kurangkan")+" "+names[id]);
@@ -459,7 +465,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     items=chip("0 item",surfaceAlt,gold);LinearLayout.LayoutParams itemLp=params(-2,-2);
     itemLp.leftMargin=dp(7);menuTools.addView(items,itemLp);
     add(body,menuTools,-1,-2);gap(body,14);
-    ArrayList<Integer> visibleMenu=new ArrayList<>();for(int i=0;i<names.length;i++){boolean manuallyHidden=posPrefs().getBoolean("menu_hidden_"+i,false);boolean hasStock=unlimited(i)||stock(i)>0;if(!manuallyHidden&&hasStock)visibleMenu.add(i);}if(premiumTheme&&getResources().getConfiguration().screenWidthDp>=360
+    ArrayList<Integer> visibleMenu=new ArrayList<>();for(int i=0;i<names.length;i++){boolean manuallyHidden=posPrefs().getBoolean("menu_hidden_"+i,false);boolean hasStock=unlimited(i)||stock(i)>0;if(!manuallyHidden&&hasStock)visibleMenu.add(i);}if(getResources().getConfiguration().screenWidthDp>=360
       &&getResources().getConfiguration().fontScale<=1.15f){
       for(int i=0;i<visibleMenu.size();i+=2){
         LinearLayout line=row();line.setGravity(Gravity.TOP);
@@ -468,14 +474,14 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
         else line.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         add(body,line,-1,-2);gap(body,9);
       }
-    }else for(int id:visibleMenu){LinearLayout line=row();product(line,id);add(body,line,-1,-2);gap(body,9);}
+    }else for(int id:visibleMenu){LinearLayout line=row();premiumProduct(line,id);add(body,line,-1,-2);gap(body,9);}
     // "Pesanan semasa" removed from MENU because confirmed orders are managed in ORDER.
     // Keep an off-screen basket container so the existing cart refresh logic remains unchanged.
     basket=col();
     gap(body,8);
-    LinearLayout footer=row();footer.setPadding(dp(14),dp(7),dp(14),dp(8));if(premiumTheme)footer.setBackground(premiumPanel(12,true));else footer.setBackgroundColor(surface);
-    LinearLayout amount=col();add(amount,text("JUMLAH",11,muted,true),-1,-2);total=text("RM 0.00",22,premiumTheme?gold:blue,true);add(amount,total,-1,-2);footer.addView(amount,new LinearLayout.LayoutParams(0,-2,1));
-    payButton=new Button(this);payButton.setAllCaps(false);payButton.setText(ui("Confirm Order  →"));payButton.setTextColor(WarisanTheme.readableText(onPrimary,blue,ink));payButton.setTextSize(16);payButton.setBackground(premiumTheme?new SatayCanvas(dp(12),dp(1),0xff9c202c,0xff671821,gold):shape(blue,12));payButton.setOnClickListener(v->confirmOrder());add(footer,payButton,140,51);add(screen,footer,-1,-2);refresh();addNavigation(screen);
+    LinearLayout footer=row();footer.setPadding(dp(14),dp(7),dp(14),dp(8));footer.setBackground(premiumPanel(12,true));
+    LinearLayout amount=col();add(amount,text("JUMLAH",11,muted,true),-1,-2);total=text("RM 0.00",22,gold,true);add(amount,total,-1,-2);footer.addView(amount,new LinearLayout.LayoutParams(0,-2,1));
+    payButton=new Button(this);payButton.setAllCaps(false);payButton.setText(ui("Confirm Order  →"));payButton.setTextColor(WarisanTheme.readableText(onPrimary,blue,ink));payButton.setTextSize(14);payButton.setGravity(Gravity.CENTER);payButton.setPadding(dp(4),0,dp(4),0);payButton.setIncludeFontPadding(false);payButton.setBackgroundTintList(null);payButton.setBackground(primaryCanvas(12));payButton.setOnClickListener(v->confirmOrder());add(footer,payButton,140,51);add(screen,footer,-1,-2);refresh();addNavigation(screen);
   }
 
   void startHeaderClock(TextView view){final android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper());final Runnable[] tick=new Runnable[1];tick[0]=()->{if(!view.isAttachedToWindow())return;view.setText(new SimpleDateFormat("dd/MM/yyyy  HH:mm:ss",Locale.US).format(new Date()));h.postDelayed(tick[0],1000);};view.post(tick[0]);}
@@ -516,7 +522,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       boolean selected=(activePage==page)||(worker&&page==5&&activePage==14)||(page==3&&(activePage==2||activePage==16||activePage==17||activePage==18||activePage==19||activePage==21||activePage==22))||(page==4&&((activePage>=4&&activePage<=9)||isOwnerManagementPage(activePage)));
       int background=selected?blue:navOff,foreground=selected?onPrimary:navOffText;
       TextView tab=text(labels[i],12,foreground,true);
-      if(premiumTheme){String[] glyphs={"⌂","▤","▥","⚙"};tab.setText(glyphs[i]+"\n"+ui(labels[i]));tab.setContentDescription(ui(labels[i]));}
+      String[] glyphs={"⌂","▤","▥","⚙"};tab.setText(glyphs[i]+"\n"+ui(labels[i]));tab.setContentDescription(ui(labels[i]));
       tab.setTextColor(WarisanTheme.readableText(foreground,background,ink));
       tab.setGravity(Gravity.CENTER);
       tab.setMinHeight(dp(48));
@@ -526,9 +532,9 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       tab.setSelected(selected);
       GradientDrawable tabShape=shape(background,10);
       if(!selected)tabShape.setStroke(dp(1),surfaceAlt);
-      tab.setBackground(premiumTheme&&selected?new SatayCanvas(dp(10),dp(1),0xff9c202c,0xff64151e,gold):tabShape);
+      tab.setBackground(selected?primaryCanvas(10):tabShape);
       surfacePressFeedback(tab,10);
-      LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
+      LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(56),1);
       p.setMargins(dp(2),0,dp(2),0);
       nav.addView(tab,p);
       tab.setOnClickListener(v->{activePage=page;draw();});
@@ -2901,7 +2907,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(14));box.setBackground(shape(surface,18));
     add(box,text(titleText,21,ink,true),-1,-2);if(subtitle!=null&&!subtitle.isEmpty()){gap(box,5);add(box,text(subtitle,12,muted,false),-1,-2);}gap(box,14);
     AlertDialog dialog=darkBuilder().setView(box).setNegativeButton("BATAL",null).create();
-    for(int i=0;i<labels.length;i++){final int which=i;int background=colors!=null&&i<colors.length?colors[i]:0xff203f61;TextView choice=text(labels[i],15,Color.WHITE,true);choice.setTextColor(WarisanTheme.readableText(Color.WHITE,themeColor(background),ink));choice.setGravity(Gravity.CENTER_VERTICAL);choice.setPadding(dp(15),0,dp(15),0);choice.setBackground(premiumTheme&&background==blue?new SatayCanvas(dp(12),dp(1),0xff9c202c,0xff64151e,gold):shape(background,12));add(box,choice,-1,50);if(i<labels.length-1)gap(box,8);choice.setOnClickListener(v->{dialog.dismiss();onPick.accept(which);});}
+    for(int i=0;i<labels.length;i++){final int which=i;int background=colors!=null&&i<colors.length?colors[i]:0xff203f61;TextView choice=text(labels[i],15,Color.WHITE,true);choice.setTextColor(WarisanTheme.readableText(Color.WHITE,themeColor(background),ink));choice.setGravity(Gravity.CENTER);choice.setPadding(dp(8),0,dp(8),0);choice.setBackground(background==blue?primaryCanvas(12):shape(background,12));add(box,choice,-1,50);if(i<labels.length-1)gap(box,8);choice.setOnClickListener(v->{dialog.dismiss();onPick.accept(which);});}
     dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button b=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);if(b!=null){b.setTextColor(gold);b.setTypeface(null,Typeface.BOLD);}});dialog.show();
   }
   private Button themedCheckoutButton(String label,boolean primary){
@@ -2909,14 +2915,14 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     b.setText(label);b.setAllCaps(false);b.setTextSize(14);
     b.setTypeface(null,Typeface.BOLD);b.setSingleLine(false);
     b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(48));
-    b.setPadding(dp(8),dp(8),dp(8),dp(8));
+    b.setPadding(dp(8),dp(8),dp(8),dp(8));b.setGravity(Gravity.CENTER);
     int background=primary?blue:surfaceAlt,foreground=primary?onPrimary:ink;
     GradientDrawable normal=shape(background,10),disabled=shape(surface,10);
     normal.setStroke(dp(1),primary?background:gold);
     disabled.setStroke(dp(1),surfaceAlt);
     int[] disabledState={-android.R.attr.state_enabled};
     android.graphics.drawable.StateListDrawable fill=new android.graphics.drawable.StateListDrawable();
-    fill.addState(disabledState,disabled);fill.addState(new int[0],premiumTheme&&primary?new SatayCanvas(dp(10),dp(1),0xff9c202c,0xff64151e,gold):normal);
+    fill.addState(disabledState,disabled);fill.addState(new int[0],primary?primaryCanvas(10):normal);
     b.setTextColor(new android.content.res.ColorStateList(new int[][]{disabledState,new int[0]},new int[]{
       WarisanTheme.readableText(muted,surface,ink),WarisanTheme.readableText(foreground,background,ink)}));
     b.setBackgroundTintList(null);b.setStateListAnimator(null);b.setBackground(fill);
