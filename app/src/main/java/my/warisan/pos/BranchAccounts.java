@@ -170,7 +170,7 @@ final class BranchAccounts {
         final String id=archivedStockIds.get(i),name=archivedStockNames.get(i);
         if(i>0)host.gap(archive,5);
         LinearLayout line=host.row();line.setPadding(host.dp(8),host.dp(6),host.dp(8),host.dp(6));
-        line.setBackground(host.shape(host.surfaceAlt,10));
+        line.setBackground(host.raisedColor(host.surfaceAlt,10,host.surfaceAlt));
         LinearLayout detail=host.col();
         host.add(detail,host.text("▣  "+name,14,host.ink,true),-1,-2);
         host.add(detail,host.text("DITUTUP KEKAL · Rekod disimpan",10,host.muted,false),-1,-2);
@@ -285,7 +285,7 @@ final class BranchAccounts {
     LinearLayout tile=stacked?host.row():host.col();
     tile.setGravity(stacked?Gravity.CENTER_VERTICAL:Gravity.START);
     tile.setPadding(host.dp(8),host.dp(6),host.dp(8),host.dp(6));
-    tile.setBackground(host.shape(host.surfaceAlt,9));
+    tile.setBackground(host.raisedColor(host.surfaceAlt,9,host.surfaceAlt));
     TextView title=host.text(label,12,host.ink,true);
     TextView amount=host.text(value,18,color,true);
     amount.setTextColor(WarisanTheme.readableText(host.themeColor(color),
