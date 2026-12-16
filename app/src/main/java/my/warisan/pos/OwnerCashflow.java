@@ -464,8 +464,8 @@ final class OwnerCashflow {
   }
   private String tr(String english,String malay){return host.english()?english:malay;}
   private LinearLayout salesCard(){
-    LinearLayout card=host.col();card.setPadding(host.dp(14),host.dp(14),host.dp(14),host.dp(14));
-    card.setBackground(host.borderedCard(false,18));return card;
+    LinearLayout card=host.col();card.setPadding(host.dp(17),host.dp(17),host.dp(17),host.dp(23));
+    card.setBackground(host.premiumPanel(22,false));host.raiseSurface(card,6);return card;
   }
   private void salesLine(LinearLayout card,String name,String value,int color,int size){
     LinearLayout line=host.row();
@@ -540,7 +540,7 @@ final class OwnerCashflow {
       TextView tab=host.chip(periods[i],i==salesWindow?host.gold:host.surfaceAlt,
         i==salesWindow?host.onPrimary:host.ink);
       tab.setGravity(Gravity.CENTER);
-      tab.setMinHeight(host.dp(44));
+      tab.setMinHeight(host.dp(52));host.raiseSurface(tab,3);
       LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
       if(i>0)params.leftMargin=host.dp(6);tabs.addView(tab,params);
       tab.setOnClickListener(v->{salesWindow=index;host.selectedCashDay=host.date();
@@ -561,6 +561,7 @@ final class OwnerCashflow {
       SataySalesCharts.platform(host),SataySalesCharts.other(host)};
     String[] methods={tr("Cash","Tunai"),"QR / DuitNow","Platform",tr("Unclassified","Belum dikelaskan")};
     LinearLayout summary=salesCard();
+    summary.setBackground(host.premiumPanel(22,true));
     host.add(summary,host.text(tr("TOTAL SALES","JUMLAH JUALAN"),13,host.gold,true),-1,-2);
     host.gap(summary,5);
     host.add(summary,host.text(rm(total.sales),30,host.ink,true),-1,-2);
@@ -606,7 +607,7 @@ final class OwnerCashflow {
     chart.setContentDescription(tr("Daily sales; tap for amounts","Jualan harian; tekan untuk jumlah"));
     chart.setOnClickListener(v->host.darkBuilder().setTitle(tr("Sales by day","Jualan ikut hari"))
       .setMessage(dayAmounts.toString()).setPositiveButton(tr("Close","Tutup"),null).show());
-    host.add(graph,chart,-1,172);finishSalesCard(graph);
+    host.add(graph,chart,-1,194);finishSalesCard(graph);
 
     LinearLayout numbers=host.row();
     host.metric(numbers,tr("PAID RECEIPTS","RESIT DIBAYAR"),String.valueOf(total.transactions),host.gold,null);
