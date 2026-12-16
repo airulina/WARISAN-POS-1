@@ -40,7 +40,7 @@ final class SatayCanvas extends Drawable {
     float unit=Math.max(1f,stroke);
     // Built-in contact shadow and substantial lower bevel: visible even on a black
     // background or when a parent clips the platform elevation shadow.
-    float depth=product>=0?unit:Math.min(5f*unit,r.height()*.10f);
+    float depth=product>=0?unit:Math.min(8f*unit,r.height()*.14f);
     bounds.set(r.left+unit,r.top+unit,r.right-unit,r.bottom-depth-unit);
     if(bounds.width()<=0||bounds.height()<=0)return;
     float rad=Math.min(radius,Math.min(bounds.width(),bounds.height())/2f);
