@@ -249,18 +249,15 @@ private static final int RC_SIGN_IN = 9001;
     GradientDrawable d=new GradientDrawable();
     d.setColor(themeColor(color));d.setCornerRadius(dp(radius));return d;
   }
-  GradientDrawable cardShape(int radius){
-    GradientDrawable d=shape(surface,radius);
-    // A restrained border keeps the dark/gold dashboard readable without
-    // introducing a new screen or changing any POS interaction.
-    if(premiumTheme)d.setColors(new int[]{0xff382225,0xff1c1416});
-    d.setStroke(dp(1),premiumTheme?0xff694044:surfaceAlt);
-    return d;
+  android.graphics.drawable.Drawable cardShape(int radius){
+    return premiumPanel(radius,false);
   }
-  GradientDrawable borderedCard(boolean accent,int radius){
-    GradientDrawable d=shape(surface,radius);
-    d.setStroke(dp(accent?2:1),accent?gold:surfaceAlt);
-    return d;
+  android.graphics.drawable.Drawable borderedCard(boolean accent,int radius){
+    return premiumPanel(radius,accent);
+  }
+  android.graphics.drawable.Drawable raisedColor(int background,int radius,int rim){
+    int base=themeColor(background);
+    return new SatayCanvas(dp(radius),dp(1),base,base,rim);
   }
   void makeCircle(ImageView view){
     GradientDrawable oval=new GradientDrawable();oval.setShape(GradientDrawable.OVAL);oval.setColor(Color.TRANSPARENT);view.setBackground(oval);view.setClipToOutline(true);view.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -770,10 +767,10 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
   }
   void addSalesBreakdown(String start,String end){
     int[] sold=soldNetBetween(start,end);int total=saleTotalBetween(start,end),allQty=0;for(int n:sold)allQty+=n;
-    LinearLayout pieCard=col();pieCard.setPadding(dp(12),dp(12),dp(12),dp(12));pieCard.setBackground(shape(surface,14));
+    LinearLayout pieCard=col();pieCard.setPadding(dp(12),dp(12),dp(12),dp(12));pieCard.setBackground(premiumPanel(14,false));
     add(pieCard,text("PECAHAN JUALAN · NILAI",13,ink,true),-1,-2);gap(pieCard,8);add(pieCard,new SalesPieChart(sold),-1,220);add(body,pieCard,-1,-2);gap(body,10);
 
-    LinearLayout detail=col();detail.setPadding(dp(12),dp(12),dp(12),dp(12));detail.setBackground(shape(surface,14));
+    LinearLayout detail=col();detail.setPadding(dp(12),dp(12),dp(12),dp(12));detail.setBackground(premiumPanel(14,false));
     add(detail,text("DETAIL JUALAN MENGIKUT PRODUK",13,ink,true),-1,-2);gap(detail,8);
     LinearLayout head=row();head.setGravity(Gravity.CENTER_VERTICAL);
     TextView h1=text("MENU",10,muted,true);TextView h2=text("KUANTITI",10,muted,true);TextView h3=text("JUMLAH / %",10,muted,true);
@@ -796,18 +793,18 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     add(body,detail,-1,-2);gap(body,10);
 
     if(sateQty>0){
-      LinearLayout sate=col();sate.setPadding(dp(12),dp(12),dp(12),dp(12));sate.setBackground(shape(surface,14));add(sate,text("DETAIL SATE · PECAHAN",13,ink,true),-1,-2);gap(sate,7);
+      LinearLayout sate=col();sate.setPadding(dp(12),dp(12),dp(12),dp(12));sate.setBackground(premiumPanel(14,false));add(sate,text("DETAIL SATE · PECAHAN",13,ink,true),-1,-2);gap(sate,7);
       for(int i=0;i<3;i++){if(sold[i]<=0)continue;double pct=sateValue<=0?0:(sold[i]*prices[i]*100.0/sateValue);LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);TextView a=text(names[i],11,ink,true);r.addView(a,new LinearLayout.LayoutParams(0,dp(38),1));add(r,text(sold[i]+" cucuk",10,muted,true),dp(78),dp(38));TextView v=text(money(sold[i]*prices[i])+" · "+String.format(Locale.US,"%.1f%%",pct),10,gold,true);v.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);add(r,v,dp(120),dp(38));add(sate,r,-1,38);}
       add(sate,text("Jumlah sate: "+sateQty+" cucuk  ·  "+money(sateValue),11,blue,true),-1,-2);add(body,sate,-1,-2);gap(body,10);
     }
   }
   void addPaymentBreakdown(String start,String end){
     int cash=paymentTotalBetween(start,end,"tunai"),qr=paymentTotalBetween(start,end,"qr"),unknown=paymentUnknownBetween(start,end),total=saleTotalBetween(start,end);
-    LinearLayout card=col();card.setPadding(dp(12),dp(12),dp(12),dp(12));card.setBackground(shape(surface,14));add(card,text("KAEDAH BAYARAN",13,ink,true),-1,-2);gap(card,8);
+    LinearLayout card=col();card.setPadding(dp(12),dp(12),dp(12),dp(12));card.setBackground(premiumPanel(14,false));add(card,text("KAEDAH BAYARAN",13,ink,true),-1,-2);gap(card,8);
     String[] n={"Tunai","QR / Online","Tidak dikenal pasti"};int[] v={cash,qr,unknown};for(int i=0;i<3;i++){LinearLayout r=row();r.addView(text(n[i],12,ink,true),new LinearLayout.LayoutParams(0,-2,1));double pct=total<=0?0:v[i]*100.0/total;add(r,text(money(v[i])+"   "+String.format(Locale.US,"%.1f%%",pct),12,i==0?gold:(i==1?blue:muted),true),-2,-2);add(card,r,-1,-2);gap(card,7);}add(body,card,-1,-2);gap(body,10);
   }
   void addRecentTransactions(String start,String end){
-    JSONArray list=entries("stock_sales");LinearLayout card=col();card.setPadding(dp(12),dp(12),dp(12),dp(12));card.setBackground(shape(surface,14));add(card,text("TRANSAKSI TERKINI",13,ink,true),-1,-2);gap(card,7);int shown=0;
+    JSONArray list=entries("stock_sales");LinearLayout card=col();card.setPadding(dp(12),dp(12),dp(12),dp(12));card.setBackground(premiumPanel(14,false));add(card,text("TRANSAKSI TERKINI",13,ink,true),-1,-2);gap(card,7);int shown=0;
     for(int i=list.length()-1;i>=0&&shown<8;i--){JSONObject e=list.optJSONObject(i);if(e==null||e.optBoolean("refunded",false))continue;String d=entryDay(e);if(d.compareTo(start)<0||d.compareTo(end)>0)continue;String tm=e.optString("time","");String clock=tm.length()>=16?tm.substring(11):tm;LinearLayout r=row();add(r,text(clock,11,muted,true),dp(52),-2);TextView desc=text(saleItemsText(e).replace("\n"," · "),11,ink,false);desc.setMaxLines(1);desc.setEllipsize(android.text.TextUtils.TruncateAt.END);r.addView(desc,new LinearLayout.LayoutParams(0,-2,1));add(r,text(money(saleTotal(e)),11,gold,true),-2,-2);add(card,r,-1,-2);gap(card,6);shown++;}
     if(shown==0)add(card,text("Tiada transaksi untuk tempoh ini.",12,muted,false),-1,-2);add(body,card,-1,-2);gap(body,10);
   }
@@ -825,10 +822,10 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     LinearLayout box=col();box.setPadding(dp(16),dp(12),dp(16),dp(12));box.setBackgroundColor(cream);
     ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(cream);sc.addView(box);
     JSONArray list=entries("cash_entries");int found=0,total=0;
-    for(int i=list.length()-1;i>=0;i--){JSONObject e=list.optJSONObject(i);if(e==null||!cashCategoryMatches(e,category))continue;found++;int a=e.optInt("amount",0);total+=a;String when=e.optString("time",e.optString("date",""));String cat=e.optString("category",category),note=e.optString("note",e.optString("remark",""));LinearLayout row=col();row.setPadding(dp(12),dp(10),dp(12),dp(10));row.setBackground(shape(surface,12));add(row,text(cat+"   "+money(Math.abs(a)),12,a>=0?0xff46c979:0xffff6b6b,true),-1,-2);add(row,text(when+(note.isEmpty()?"":"\n"+note),10,muted,false),-1,-2);add(box,row,-1,-2);gap(box,7);}
+    for(int i=list.length()-1;i>=0;i--){JSONObject e=list.optJSONObject(i);if(e==null||!cashCategoryMatches(e,category))continue;found++;int a=e.optInt("amount",0);total+=a;String when=e.optString("time",e.optString("date",""));String cat=e.optString("category",category),note=e.optString("note",e.optString("remark",""));LinearLayout row=col();row.setPadding(dp(12),dp(10),dp(12),dp(10));row.setBackground(premiumPanel(12,false));add(row,text(cat+"   "+money(Math.abs(a)),12,a>=0?0xff46c979:0xffff6b6b,true),-1,-2);add(row,text(when+(note.isEmpty()?"":"\n"+note),10,muted,false),-1,-2);add(box,row,-1,-2);gap(box,7);}
     if(found==0)add(box,text("Belum ada rekod "+title.toLowerCase(new Locale("ms","MY"))+".",12,muted,false),-1,-2);else{gap(box,6);add(box,text("Jumlah rekod: "+found+"   ·   Nilai: "+money(Math.abs(total)),12,gold,true),-1,-2);}
-    AlertDialog dlg=new AlertDialog.Builder(this).setTitle(title).setView(sc).setPositiveButton("TUTUP",null).create();
-    dlg.setOnShowListener(x->{dlg.getWindow().setBackgroundDrawable(shape(cream,16));int id=getResources().getIdentifier("alertTitle","id","android");TextView t=dlg.findViewById(id);if(t!=null)t.setTextColor(ink);dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(gold);});
+    AlertDialog dlg=darkBuilder().setTitle(title).setView(sc).setPositiveButton("TUTUP",null).create();
+    dlg.setOnShowListener(x->{styleDarkDialogNow(dlg);int id=getResources().getIdentifier("alertTitle","id","android");TextView t=dlg.findViewById(id);if(t!=null)t.setTextColor(ink);dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(gold);});
     dlg.show();
   }
   void cashExpenseHistory(String title,String category){
@@ -836,11 +833,11 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     EditText amount=priceField("Jumlah RM, contoh 30.00","");add(box,text("REKOD "+title.toUpperCase(new Locale("ms","MY")),12,ink,true),-1,-2);gap(box,5);add(box,amount,-1,-2);gap(box,7);
     TextView save=chip("+ REKOD "+title.toUpperCase(new Locale("ms","MY")),blue,Color.WHITE);save.setGravity(Gravity.CENTER);add(box,save,-1,42);gap(box,12);add(box,text("HISTORY",11,muted,true),-1,-2);gap(box,7);
     JSONArray list=entries("cash_entries");int found=0,totalValue=0;
-    for(int i=list.length()-1;i>=0;i--){JSONObject e=list.optJSONObject(i);if(e==null||!cashCategoryMatches(e,category))continue;found++;int a=e.optInt("amount",0);totalValue+=a;String when=e.optString("time",e.optString("date",""));LinearLayout r=col();r.setPadding(dp(12),dp(10),dp(12),dp(10));r.setBackground(shape(surface,12));add(r,text(category+"   "+money(Math.abs(a)),12,0xffff6b6b,true),-1,-2);add(r,text(when,10,muted,false),-1,-2);add(box,r,-1,-2);gap(box,7);}
+    for(int i=list.length()-1;i>=0;i--){JSONObject e=list.optJSONObject(i);if(e==null||!cashCategoryMatches(e,category))continue;found++;int a=e.optInt("amount",0);totalValue+=a;String when=e.optString("time",e.optString("date",""));LinearLayout r=col();r.setPadding(dp(12),dp(10),dp(12),dp(10));r.setBackground(premiumPanel(12,false));add(r,text(category+"   "+money(Math.abs(a)),12,0xffff6b6b,true),-1,-2);add(r,text(when,10,muted,false),-1,-2);add(box,r,-1,-2);gap(box,7);}
     if(found==0)add(box,text("Belum ada rekod.",12,muted,false),-1,-2);else add(box,text("Jumlah rekod: "+found+"   ·   Nilai: "+money(Math.abs(totalValue)),12,gold,true),-1,-2);
-    ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(cream);sc.addView(box);AlertDialog dlg=new AlertDialog.Builder(this).setTitle(title).setView(sc).setNegativeButton("TUTUP",null).create();
+    ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(cream);sc.addView(box);AlertDialog dlg=darkBuilder().setTitle(title).setView(sc).setNegativeButton("TUTUP",null).create();
     save.setOnClickListener(v->{try{int cents=parseCents(amount);if(cents<=0||cents>10000000)throw new Exception();JSONObject e=new JSONObject();e.put("time",timestamp());e.put("businessDay",businessDay());e.put("month",businessDay().substring(0,7));e.put("amount",-cents);e.put("category",category);JSONArray cash=entries("cash_entries");cash.put(e);if(!posPrefs().edit().putString("cash_entries",cash.toString()).commit())throw new Exception();dlg.dismiss();draw();message(title+" "+money(cents)+" direkod untuk "+businessDay()+".");}catch(Exception ex){message("Masukkan jumlah RM yang betul.");}});
-    dlg.setOnShowListener(x->{dlg.getWindow().setBackgroundDrawable(shape(cream,16));int id=getResources().getIdentifier("alertTitle","id","android");TextView t=dlg.findViewById(id);if(t!=null)t.setTextColor(ink);dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(gold);});dlg.show();
+    dlg.setOnShowListener(x->{styleDarkDialogNow(dlg);int id=getResources().getIdentifier("alertTitle","id","android");TextView t=dlg.findViewById(id);if(t!=null)t.setTextColor(ink);dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(gold);});dlg.show();
   }
   void supplierAllHistory(){
     if(!branchAccounts.owner())return;
@@ -929,7 +926,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
     for(int id=0;id<names.length;id++){
       if(posPrefs().getBoolean("menu_hidden_"+id,false))continue;
       LinearLayout card=col();card.setPadding(dp(14),dp(12),dp(14),dp(12));
-      card.setBackground(shape(surface,13));
+      card.setBackground(premiumPanel(13,false));
       add(card,text(names[id],15,ink,true),-1,-2);gap(card,5);
       add(card,text(unlimited(id)?"Tiada had stok unit":
         "BAKI STOK: "+stock(id)+(id<3?" cucuk":" unit"),17,gold,true),-1,-2);
@@ -977,7 +974,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       if(unlimited(id)){action(names[id]+" · tanpa had unit",()->
         message("Item ini tiada had stok unit."));continue;}
       LinearLayout item=col();item.setPadding(dp(12),dp(12),dp(12),dp(12));
-      item.setBackground(shape(surface,13));
+      item.setBackground(premiumPanel(13,false));
       add(item,text(names[id],16,ink,true),-1,-2);gap(item,8);
       String unit=id<3?" cucuk":" unit";
       LinearLayout numbers=row();
@@ -1032,7 +1029,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
   void liveStockTile(LinearLayout row,String label,String value,boolean balance){
     LinearLayout tile=col();tile.setGravity(Gravity.CENTER_VERTICAL);
     tile.setPadding(dp(11),dp(9),dp(8),dp(9));
-    tile.setBackground(shape(surfaceAlt,12));
+    tile.setBackground(raisedColor(surfaceAlt,12,surfaceAlt));
     add(tile,text(label,10,muted,true),-1,-2);gap(tile,6);
     int highlight=balance?(value.startsWith("0 ")?profitColor(-1):gold):
       (themeLight?0xff087F65:0xff4ADEB9);
@@ -1226,7 +1223,7 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       action("Tarikh stok: "+selectedStockDay+"   ▼",()->chooseStockDay());boolean stockTodayView=businessDay().equals(selectedStockDay);
       if(stockTodayView)action(english()?"Record giveaway":"Rekod giveaway",()->chooseGiveawayItem());
       for(int i=0;i<names.length;i++){final int id=i;if(posPrefs().getBoolean("menu_hidden_"+id,false))continue;if(unlimited(id)){action(names[id]+" · kuah ikut liter (tiada had unit)",()->message("Kuah kacang sentiasa boleh dijual."));continue;}
-        int[] st=stockForDay(id,selectedStockDay);LinearLayout card=col();card.setPadding(dp(12),dp(10),dp(12),dp(10));card.setBackground(shape(surface,15));
+        int[] st=stockForDay(id,selectedStockDay);LinearLayout card=col();card.setPadding(dp(12),dp(10),dp(12),dp(10));card.setBackground(premiumPanel(15,false));
         add(card,text(names[id],16,ink,true),-1,-2);gap(card,7);
         LinearLayout stockRow=row();stockTile(stockRow,"AWAL",""+st[0]);stockTile(stockRow,"RESTOCK","+"+st[1]);stockTile(stockRow,"TERJUAL","−"+st[2]);stockTile(stockRow,"BAKI",""+st[3]);add(card,stockRow,-1,-2);if(st[5]>0){gap(card,5);TextView edarInfo=chip("EDAR DI LUAR  −"+st[5],0xff6a4b1f,0xffffd54f);edarInfo.setGravity(Gravity.CENTER);add(card,edarInfo,-1,32);}
         if(st[4]>0){TextView damaged=text("Rosak: "+st[4]+" unit",11,0xffff4d4d,true);damaged.setPadding(dp(3),dp(6),0,0);add(card,damaged,-1,-2);}
@@ -1242,16 +1239,16 @@ selectedDay=date();selectedMonth=selectedDay.substring(0,7);rangeStart=selectedD
       LinearLayout summary=row();metric(summary,"JUMLAH JUALAN",money(reportSales),blue,null);add(body,summary,-1,-2);gap(body,7);
       LinearLayout summary2=row();metric(summary2,"JUMLAH ITEM",""+reportItems,0xffb987ff,null);metric(summary2,"TRANSAKSI",""+reportTx,gold,null);add(body,summary2,-1,-2);gap(body,10);
       if(salesReportMode==0){
-        int[] byHour=new int[6];String[] labels={"4pm","6pm","8pm","10pm","12am","2am"};JSONArray sales=entries("stock_sales");for(int i=0;i<sales.length();i++){JSONObject e=sales.optJSONObject(i);if(e==null||e.optBoolean("refunded",false)||!selectedDay.equals(entryDay(e)))continue;String t=e.optString("time","");int h=8;try{h=Integer.parseInt(t.substring(11,13));}catch(Exception ignored){}int shifted=h<4?h+24:h;int bucket=Math.max(0,Math.min(5,(shifted-16)/2));byHour[bucket]+=saleTotal(e);}LinearLayout c=col();c.setPadding(dp(12),dp(12),dp(12),dp(8));c.setBackground(shape(surface,14));add(c,text("GRAF JUALAN · HARIAN",13,ink,true),-1,-2);add(c,new SalesChart(byHour,labels),-1,205);add(body,c,-1,-2);gap(body,10);
+        int[] byHour=new int[6];String[] labels={"4pm","6pm","8pm","10pm","12am","2am"};JSONArray sales=entries("stock_sales");for(int i=0;i<sales.length();i++){JSONObject e=sales.optJSONObject(i);if(e==null||e.optBoolean("refunded",false)||!selectedDay.equals(entryDay(e)))continue;String t=e.optString("time","");int h=8;try{h=Integer.parseInt(t.substring(11,13));}catch(Exception ignored){}int shifted=h<4?h+24:h;int bucket=Math.max(0,Math.min(5,(shifted-16)/2));byHour[bucket]+=saleTotal(e);}LinearLayout c=col();c.setPadding(dp(12),dp(12),dp(12),dp(8));c.setBackground(premiumPanel(14,false));add(c,text("GRAF JUALAN · HARIAN",13,ink,true),-1,-2);add(c,new SalesChart(byHour,labels),-1,205);add(body,c,-1,-2);gap(body,10);
       }else if(salesReportMode==1){
-        int days=daysInMonth(selectedMonth);int[] totals=new int[days];String[] labels=new String[days];for(int i=0;i<days;i++){String d=selectedMonth+String.format(Locale.US,"-%02d",i+1);totals[i]=saleTotalBetween(d,d);labels[i]=(i==0||(i+1)%5==0||i==days-1)?""+(i+1):"";}LinearLayout c=col();c.setPadding(dp(12),dp(12),dp(12),dp(8));c.setBackground(shape(surface,14));add(c,text("GRAF JUALAN · "+monthLabel(selectedMonth),13,ink,true),-1,-2);add(c,new SalesChart(totals,labels),-1,205);add(body,c,-1,-2);gap(body,10);
+        int days=daysInMonth(selectedMonth);int[] totals=new int[days];String[] labels=new String[days];for(int i=0;i<days;i++){String d=selectedMonth+String.format(Locale.US,"-%02d",i+1);totals[i]=saleTotalBetween(d,d);labels[i]=(i==0||(i+1)%5==0||i==days-1)?""+(i+1):"";}LinearLayout c=col();c.setPadding(dp(12),dp(12),dp(12),dp(8));c.setBackground(premiumPanel(14,false));add(c,text("GRAF JUALAN · "+monthLabel(selectedMonth),13,ink,true),-1,-2);add(c,new SalesChart(totals,labels),-1,205);add(body,c,-1,-2);gap(body,10);
       }else{
-        java.util.ArrayList<Integer> tv=new java.util.ArrayList<>();java.util.ArrayList<String> lv=new java.util.ArrayList<>();try{java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US);java.util.Calendar a=java.util.Calendar.getInstance(),b=java.util.Calendar.getInstance();a.setTime(f.parse(rs));b.setTime(f.parse(re));int guard=0;while(!a.after(b)&&guard++<93){String d=f.format(a.getTime());tv.add(saleTotalBetween(d,d));lv.add(new java.text.SimpleDateFormat("d/M",Locale.US).format(a.getTime()));a.add(java.util.Calendar.DATE,1);}}catch(Exception ignored){}int[] totals=new int[tv.size()];String[] labels=new String[lv.size()];for(int i=0;i<tv.size();i++){totals[i]=tv.get(i);labels[i]=(i==0||i==tv.size()-1||i%5==0)?lv.get(i):"";}LinearLayout c=col();c.setPadding(dp(12),dp(12),dp(12),dp(8));c.setBackground(shape(surface,14));add(c,text("GRAF JUALAN · TARIKH DIPILIH",13,ink,true),-1,-2);add(c,new SalesChart(totals,labels),-1,205);add(body,c,-1,-2);gap(body,10);
+        java.util.ArrayList<Integer> tv=new java.util.ArrayList<>();java.util.ArrayList<String> lv=new java.util.ArrayList<>();try{java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US);java.util.Calendar a=java.util.Calendar.getInstance(),b=java.util.Calendar.getInstance();a.setTime(f.parse(rs));b.setTime(f.parse(re));int guard=0;while(!a.after(b)&&guard++<93){String d=f.format(a.getTime());tv.add(saleTotalBetween(d,d));lv.add(new java.text.SimpleDateFormat("d/M",Locale.US).format(a.getTime()));a.add(java.util.Calendar.DATE,1);}}catch(Exception ignored){}int[] totals=new int[tv.size()];String[] labels=new String[lv.size()];for(int i=0;i<tv.size();i++){totals[i]=tv.get(i);labels[i]=(i==0||i==tv.size()-1||i%5==0)?lv.get(i):"";}LinearLayout c=col();c.setPadding(dp(12),dp(12),dp(12),dp(8));c.setBackground(premiumPanel(14,false));add(c,text("GRAF JUALAN · TARIKH DIPILIH",13,ink,true),-1,-2);add(c,new SalesChart(totals,labels),-1,205);add(body,c,-1,-2);gap(body,10);
       }
       if(branchAccounts.owner())addGiveawaySummary(rs,re);
       addSalesBreakdown(rs,re);addPaymentBreakdown(rs,re);addRecentTransactions(rs,re);
       action("PREVIEW / SHARE / PRINT REPORT",()->previewSalesReportPrintShare());
-      action("History customer / Refund",()->{if(salesReportMode==0)saleHistory(selectedDay);else if(salesReportMode==1)saleHistory(selectedMonth);else new AlertDialog.Builder(this).setTitle("History Tarikh Dipilih").setMessage("History transaksi untuk "+rs+" hingga "+re+" dipaparkan pada bahagian Transaksi Terkini di atas.").setPositiveButton("OK",null).show();});action("Export laporan Excel / PDF",()->exportMenu());
+      action("History customer / Refund",()->{if(salesReportMode==0)saleHistory(selectedDay);else if(salesReportMode==1)saleHistory(selectedMonth);else darkBuilder().setTitle("History Tarikh Dipilih").setMessage("History transaksi untuk "+rs+" hingga "+re+" dipaparkan pada bahagian Transaksi Terkini di atas.").setPositiveButton("OK",null).show();});action("Export laporan Excel / PDF",()->exportMenu());
     }else if(activePage==18){
       heading("Duit / POS · "+branchAccounts.branchName(),
         "Rekod terperinci pada telefon Owner bagi branch aktif sahaja.");
@@ -1960,7 +1957,7 @@ int price=distributionPrice(id);if(price<=0){message("Produk ini belum ditetapka
     ScrollView scroll=new ScrollView(this);LinearLayout panel=col();
     panel.setPadding(dp(10),dp(10),dp(10),dp(14));panel.setBackgroundColor(cream);scroll.addView(panel);
 
-    LinearLayout head=row();head.setPadding(dp(8),dp(4),dp(8),dp(4));head.setBackground(shape(0xff203b57,10));
+    LinearLayout head=row();head.setPadding(dp(8),dp(4),dp(8),dp(4));head.setBackground(raisedColor(0xff203b57,10,surfaceAlt));
     String[] hh={"ITEM / TARIKH","EDAR","PULANG","TERJUAL"};
     float[] hw={2.25f,.72f,.82f,.88f};
     for(int j=0;j<hh.length;j++){TextView v=text(hh[j],9,Color.WHITE,true);v.setGravity((j==0?Gravity.LEFT:Gravity.CENTER)|Gravity.CENTER_VERTICAL);head.addView(v,new LinearLayout.LayoutParams(0,dp(42),hw[j]));}
@@ -1972,7 +1969,7 @@ int price=distributionPrice(id);if(price<=0){message("Produk ini belum ditetapka
       int id=e.optInt("item",-1),q=e.optInt("qty"),ret=e.optInt("returned"),sold=Math.max(0,q-ret),price=e.optInt("unitPrice"),due=sold*price;
       boolean paid=e.optBoolean("paid",false);String nm=id>=0&&id<names.length?names[id]:"Produk";
 
-      LinearLayout card=col();card.setPadding(dp(8),dp(8),dp(8),dp(8));card.setBackground(shape(surface,10));
+      LinearLayout card=col();card.setPadding(dp(8),dp(8),dp(8),dp(8));card.setBackground(premiumPanel(10,false));
       LinearLayout r=row();
       String[] vals={nm+"\n"+entryDay(e),String.valueOf(q),String.valueOf(ret),String.valueOf(sold)};
       for(int j=0;j<vals.length;j++){TextView v=text(vals[j],j==0?11:12,j==0?ink:muted,j==0);v.setGravity(j==0?Gravity.LEFT:Gravity.CENTER);r.addView(v,new LinearLayout.LayoutParams(0,dp(45),hw[j]));}
@@ -2060,7 +2057,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
   void addGiveawaySummary(String start,String end){
     Map<String,Long> gifts=giveawayCounts(start,end);if(gifts.isEmpty())return;
     LinearLayout card=col();card.setPadding(dp(14),dp(12),dp(14),dp(12));
-    card.setBackground(shape(surface,14));
+    card.setBackground(premiumPanel(14,false));
     add(card,text("GIVEAWAY · RM0",14,ink,true),-1,-2);
     add(card,text(english()?"Free items, not included in sales totals.":"Barang percuma, tidak masuk jumlah jualan.",12,muted,false),-1,-2);
     for(Map.Entry<String,Long> gift:gifts.entrySet())
@@ -2248,7 +2245,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
       message("QR kedai belum tersedia. Minta Owner tambah gambar di Tetapan → QR Kedai.");return;
     }
     LinearLayout box=col();box.setPadding(dp(16),dp(14),dp(16),dp(12));
-    box.setBackground(shape(surface,18));
+    box.setBackground(premiumPanel(18,false));
     add(box,text("QR KEDAI · SEMUA CAWANGAN",19,ink,true),-1,-2);gap(box,10);
     ImageView image=new ImageView(this);
     if(!sharedPaymentQr.display(image)){message("Gambar QR tidak dapat dibuka.");return;}
@@ -2449,7 +2446,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     add(panel,text("DARI "+start+" HINGGA "+end,12,muted,true),-1,-2);gap(panel,9);
     LinearLayout metrics=row();metric(metrics,"TOTAL JUALAN",money(sales),blue,null);metric(metrics,"TOTAL PESANAN",""+orders,gold,null);add(panel,metrics,-1,-2);gap(panel,15);
     add(panel,text("JUMLAH ITEM TERJUAL",13,ink,true),-1,-2);gap(panel,8);
-    for(int i=0;i<names.length;i++){TextView item=text(names[i]+"  ·  "+sold[i]+(i<3?" cucuk":i==4?" hidangan":" unit"),13,ink,false);item.setPadding(dp(10),dp(10),dp(10),dp(10));item.setBackground(shape(surface,9));add(panel,item,-1,-2);gap(panel,5);}
+    for(int i=0;i<names.length;i++){TextView item=text(names[i]+"  ·  "+sold[i]+(i<3?" cucuk":i==4?" hidangan":" unit"),13,ink,false);item.setPadding(dp(10),dp(10),dp(10),dp(10));item.setBackground(premiumPanel(9,false));add(panel,item,-1,-2);gap(panel,5);}
     gap(panel,11);add(panel,text("REKOD HARIAN",13,ink,true),-1,-2);gap(panel,8);add(panel,text(detail.length()==0?"Belum ada jualan untuk tempoh ini.":detail.toString(),12,ink,false),-1,-2);
     AlertDialog reportDialog=darkBuilder().setTitle("Pecahan jualan · total").setView(scroll).setPositiveButton("Tutup",null).setNeutralButton("Tukar tarikh",(d,w)->chooseRangeStart()).create();applyDarkReportDialog(reportDialog);}
   String salesDailyPrintText(String month){
@@ -2464,9 +2461,9 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout panel=col();panel.setPadding(dp(16),dp(12),dp(16),dp(16));panel.setBackgroundColor(cream);scroll.addView(panel);
     for(int d=0;d<days;d++){String day=month+String.format(Locale.US,"-%02d",d+1);daily[d]=posPrefs().getInt("sales_"+day,0);int orders=posPrefs().getInt("orders_"+day,0);totalSales+=daily[d];totalOrders+=orders;labels[d]=(d==0||(d+1)%5==0||d==days-1)?String.valueOf(d+1):"";}
     add(panel,text("CATATAN JUALAN · "+monthLabel(month),13,gold,true),-1,-2);gap(panel,8);LinearLayout summary=row();metric(summary,"TOTAL SALE",money(totalSales),blue,null);metric(summary,"TOTAL ORDER",String.valueOf(totalOrders),gold,null);add(panel,summary,-1,-2);gap(panel,12);
-    LinearLayout chart=col();chart.setPadding(dp(10),dp(10),dp(10),dp(8));chart.setBackground(shape(surface,12));add(chart,text("GRAF SALE HARIAN",11,muted,true),-1,-2);add(chart,new SalesChart(daily,labels),-1,175);add(panel,chart,-1,-2);gap(panel,12);
+    LinearLayout chart=col();chart.setPadding(dp(10),dp(10),dp(10),dp(8));chart.setBackground(premiumPanel(12,false));add(chart,text("GRAF SALE HARIAN",11,muted,true),-1,-2);add(chart,new SalesChart(daily,labels),-1,175);add(panel,chart,-1,-2);gap(panel,12);
     add(panel,text("CATATAN HARIAN",12,muted,true),-1,-2);gap(panel,7);boolean any=false;
-    for(int d=0;d<days;d++){String day=month+String.format(Locale.US,"-%02d",d+1);int orders=posPrefs().getInt("orders_"+day,0);if(daily[d]==0&&orders==0)continue;any=true;LinearLayout card=col();card.setPadding(dp(12),dp(9),dp(12),dp(9));card.setBackground(shape(surface,10));add(card,text(day,12,ink,true),-1,-2);add(card,text("Sale "+money(daily[d])+"   •   "+orders+" order",12,gold,true),-1,-2);add(panel,card,-1,-2);gap(panel,6);}
+    for(int d=0;d<days;d++){String day=month+String.format(Locale.US,"-%02d",d+1);int orders=posPrefs().getInt("orders_"+day,0);if(daily[d]==0&&orders==0)continue;any=true;LinearLayout card=col();card.setPadding(dp(12),dp(9),dp(12),dp(9));card.setBackground(premiumPanel(10,false));add(card,text(day,12,ink,true),-1,-2);add(card,text("Sale "+money(daily[d])+"   •   "+orders+" order",12,gold,true),-1,-2);add(panel,card,-1,-2);gap(panel,6);}
     if(!any)add(panel,text("Belum ada jualan untuk bulan ini.",12,muted,false),-1,-2);
     AlertDialog dlg=darkBuilder().setTitle("Catatan jualan harian").setView(scroll).setPositiveButton("PRINT",(d,w)->WarisanPrinting.monthA4(this,month)).setNeutralButton("Tukar bulan",(d,w)->chooseMonth()).setNegativeButton("Tutup",null).create();applyDarkReportDialog(dlg);
   }
@@ -2534,30 +2531,54 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     field.setTextColor(WarisanTheme.readableText(ink,surface,ink));
     field.setHintTextColor(WarisanTheme.readableText(muted,surface,ink));
     field.setTextSize(17);
-    field.setPadding(dp(4),dp(8),dp(4),dp(8));
-    field.setBackgroundTintList(android.content.res.ColorStateList.valueOf(gold));
+    field.setMinHeight(dp(56));
+    field.setPadding(dp(13),dp(10),dp(13),dp(15));
+    field.setBackgroundTintList(null);
+    field.setBackground(raisedColor(surfaceAlt,13,gold));
+  }
+  private void styleDialogButton(Button button,boolean emphasis){
+    if(button==null)return;
+    button.setAllCaps(false);
+    button.setTextSize(14);
+    button.setTypeface(null,Typeface.BOLD);
+    button.setGravity(Gravity.CENTER);
+    button.setMinHeight(dp(58));
+    button.setMinimumHeight(dp(58));
+    button.setPadding(dp(12),dp(9),dp(12),dp(15));
+    button.setBackgroundTintList(null);
+    button.setStateListAnimator(null);
+    int[] disabled={-android.R.attr.state_enabled};
+    android.graphics.drawable.StateListDrawable bg=new android.graphics.drawable.StateListDrawable();
+    bg.addState(disabled,raisedColor(surface,14,surfaceAlt));
+    bg.addState(new int[0],premiumPanel(14,emphasis));
+    button.setBackground(bg);
+    int color=WarisanTheme.readableText(emphasis?gold:ink,surface,ink);
+    button.setTextColor(new android.content.res.ColorStateList(
+      new int[][]{disabled,new int[0]},new int[]{
+        WarisanTheme.readableText(muted,surface,ink),color}));
+    raiseSurface(button,4);
+    surfacePressFeedback(button,14);
   }
   void styleDarkDialogNow(AlertDialog dialog){
     if(dialog==null)return;
     Window window=dialog.getWindow();
     if(window!=null){
-      window.setBackgroundDrawable(shape(surface,20));
+      // Keep rounded edges and the thick lower bevel outside the content.
+      window.setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(
+        premiumPanel(24,true),dp(5),dp(4),dp(5),dp(12)));
       window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-      WindowManager.LayoutParams lp=window.getAttributes();lp.dimAmount=.68f;window.setAttributes(lp);
+      WindowManager.LayoutParams lp=window.getAttributes();lp.dimAmount=.60f;window.setAttributes(lp);
     }
     int titleId=getResources().getIdentifier("alertTitle","id","android");
     TextView title=dialog.findViewById(titleId);
-    if(title!=null){title.setTextColor(ink);title.setTextSize(21);title.setTypeface(null,Typeface.BOLD);}
+    if(title!=null){title.setTextColor(ink);title.setTextSize(22);title.setTypeface(null,Typeface.BOLD);}
     TextView message=dialog.findViewById(android.R.id.message);
-    if(message!=null){message.setTextColor(WarisanTheme.readableText(muted,surface,ink));message.setTextSize(15);message.setLineSpacing(0,1.08f);}
+    if(message!=null){message.setTextColor(WarisanTheme.readableText(muted,surface,ink));message.setTextSize(15);message.setLineSpacing(0,1.12f);}
     ListView list=dialog.getListView();
-    if(list!=null){list.setBackgroundColor(Color.TRANSPARENT);list.setDividerHeight(0);}
-    Button positive=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-    Button negative=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
-    Button neutral=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-    if(positive!=null){positive.setTextColor(WarisanTheme.readableText(gold,surface,ink));positive.setTypeface(null,Typeface.BOLD);positive.setBackgroundColor(Color.TRANSPARENT);surfacePressFeedback(positive,10);}
-    if(negative!=null){negative.setTextColor(WarisanTheme.readableText(muted,surface,ink));negative.setTypeface(null,Typeface.BOLD);negative.setBackgroundColor(Color.TRANSPARENT);surfacePressFeedback(negative,10);}
-    if(neutral!=null){neutral.setTextColor(WarisanTheme.readableText(blue,surface,ink));neutral.setTypeface(null,Typeface.BOLD);neutral.setBackgroundColor(Color.TRANSPARENT);surfacePressFeedback(neutral,10);}
+    if(list!=null){list.setBackgroundColor(Color.TRANSPARENT);list.setDividerHeight(dp(2));}
+    styleDialogButton(dialog.getButton(AlertDialog.BUTTON_POSITIVE),true);
+    styleDialogButton(dialog.getButton(AlertDialog.BUTTON_NEGATIVE),false);
+    styleDialogButton(dialog.getButton(AlertDialog.BUTTON_NEUTRAL),false);
   }
   AlertDialog.Builder darkBuilder(){
     return new AlertDialog.Builder(this,themeLight?
@@ -2584,16 +2605,16 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     dialog.show();
   }
   void stockBalance(){String day=selectedStockDay;ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout panel=col();panel.setPadding(dp(16),dp(16),dp(16),dp(16));panel.setBackgroundColor(cream);scroll.addView(panel);
-    LinearLayout hero=col();hero.setPadding(dp(16),dp(14),dp(16),dp(14));hero.setBackground(shape(0xff102f4d,16));add(hero,text("BAKI STOK",22,ink,true),-1,-2);gap(hero,3);add(hero,text(day,13,gold,true),-1,-2);add(hero,text("Awal + restock − terjual − rosak = baki",11,muted,false),-1,-2);add(panel,hero,-1,-2);gap(panel,12);
-    int[] soldDay=soldBetween(day,day);for(int i=0;i<names.length;i++){if(posPrefs().getBoolean("menu_hidden_"+i,false))continue;LinearLayout c=col();c.setPadding(dp(14),dp(13),dp(14),dp(13));c.setBackground(shape(surface,15));LinearLayout title=row();title.addView(text(names[i],16,ink,true),new LinearLayout.LayoutParams(0,-2,1));
+    LinearLayout hero=col();hero.setPadding(dp(16),dp(14),dp(16),dp(14));hero.setBackground(raisedColor(0xff102f4d,16,surfaceAlt));add(hero,text("BAKI STOK",22,ink,true),-1,-2);gap(hero,3);add(hero,text(day,13,gold,true),-1,-2);add(hero,text("Awal + restock − terjual − rosak = baki",11,muted,false),-1,-2);add(panel,hero,-1,-2);gap(panel,12);
+    int[] soldDay=soldBetween(day,day);for(int i=0;i<names.length;i++){if(posPrefs().getBoolean("menu_hidden_"+i,false))continue;LinearLayout c=col();c.setPadding(dp(14),dp(13),dp(14),dp(13));c.setBackground(premiumPanel(15,false));LinearLayout title=row();title.addView(text(names[i],16,ink,true),new LinearLayout.LayoutParams(0,-2,1));
       if(unlimited(i)){add(title,chip(soldDay[i]+" TERJUAL",0xff203f61,blue),-2,-2);add(c,title,-1,-2);gap(c,4);add(c,text("Stok tanpa had unit",11,muted,false),-1,-2);}
       else{int[] st=stockForDay(i,day);int badgeBg=st[3]>0?0xff173f62:0xff4b2930;int badgeText=st[3]>0?blue:0xffff6b6b;add(title,chip("BAKI  "+st[3],badgeBg,badgeText),-2,-2);add(c,title,-1,-2);gap(c,10);
-        LinearLayout stats=row();String[] lab={"AWAL","RESTOCK","TERJUAL","ROSAK"};int[] val={st[0],st[1],st[2],st[4]};for(int n=0;n<4;n++){LinearLayout box=col();box.setPadding(dp(5),dp(8),dp(5),dp(8));box.setBackground(shape(0xff20384f,10));TextView l=text(lab[n],8,muted,true);l.setGravity(Gravity.CENTER);add(box,l,-1,-2);TextView vv=text(""+val[n],16,n==3&&val[n]>0?0xffff6b6b:ink,true);vv.setGravity(Gravity.CENTER);add(box,vv,-1,-2);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),0,dp(2),0);stats.addView(box,lp);}add(c,stats,-1,-2);}
+        LinearLayout stats=row();String[] lab={"AWAL","RESTOCK","TERJUAL","ROSAK"};int[] val={st[0],st[1],st[2],st[4]};for(int n=0;n<4;n++){LinearLayout box=col();box.setPadding(dp(5),dp(8),dp(5),dp(8));box.setBackground(raisedColor(0xff20384f,10,surfaceAlt));TextView l=text(lab[n],8,muted,true);l.setGravity(Gravity.CENTER);add(box,l,-1,-2);TextView vv=text(""+val[n],16,n==3&&val[n]>0?0xffff6b6b:ink,true);vv.setGravity(Gravity.CENTER);add(box,vv,-1,-2);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),0,dp(2),0);stats.addView(box,lp);}add(c,stats,-1,-2);}
       add(panel,c,-1,-2);gap(panel,9);}
     AlertDialog dialog=darkBuilder().setView(scroll).setPositiveButton("TUTUP",null).setNeutralButton(date().equals(day)?"TAMBAH STOK":"PILIH TARIKH",(d,w)->{if(date().equals(day))stockEntry();else chooseStockDay();}).create();applyDarkReportDialog(dialog);}
   void cashBook(){darkBuilder().setTitle("Duit masuk / keluar").setItems(new String[]{"Lihat rekod bulan ini","Catat duit masuk","Catat duit keluar"},(d,index)->{if(index==0)cashHistory();else cashEntry(index==1);}).show();}
   void cashEntry(boolean incoming){
-    LinearLayout form=col();form.setPadding(dp(18),dp(12),dp(18),dp(8));form.setBackground(shape(surface,16));
+    LinearLayout form=col();form.setPadding(dp(18),dp(12),dp(18),dp(8));form.setBackground(premiumPanel(16,false));
     add(form,text(incoming?"DUIT MASUK":"DUIT KELUAR",11,incoming?blue:0xffff6b6b,true),-1,-2);gap(form,4);
     add(form,text(incoming?"Rekod duit tambahan yang masuk.":"Pilih kategori supaya untung kedai dan duit peribadi tidak bercampur.",12,muted,false),-1,-2);gap(form,14);
     add(form,text("JUMLAH (RM)",11,muted,true),-1,-2);
@@ -2601,17 +2622,17 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     String[] categories=incoming?new String[]{"Modal tambahan","Lain-lain"}:new String[]{"Sewa","Minyak kereta","Barang plastik","Sate mentah","Arang","Bahan lain","Rokok · Peribadi","Makan / Minum · Peribadi","Pengeluaran Peribadi","Lain-lain"};
     add(form,text("KATEGORI",11,muted,true),-1,-2);
     Spinner category=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,categories){
-      @Override public View getView(int position,View convertView,android.view.ViewGroup parent){TextView t=(TextView)super.getView(position,convertView,parent);t.setTextColor(ink);t.setTextSize(15);t.setPadding(dp(12),0,dp(12),0);t.setBackground(shape(0xff203f61,10));return t;}
+      @Override public View getView(int position,View convertView,android.view.ViewGroup parent){TextView t=(TextView)super.getView(position,convertView,parent);t.setTextColor(ink);t.setTextSize(15);t.setPadding(dp(12),0,dp(12),0);t.setBackground(raisedColor(0xff203f61,10,surfaceAlt));return t;}
       @Override public View getDropDownView(int position,View convertView,android.view.ViewGroup parent){TextView t=(TextView)super.getDropDownView(position,convertView,parent);t.setTextColor(ink);t.setTextSize(15);t.setPadding(dp(16),dp(13),dp(16),dp(13));t.setBackgroundColor(surface);return t;}
     };category.setAdapter(adapter);category.setPopupBackgroundDrawable(shape(surface,12));add(form,category,-1,50);gap(form,10);
     add(form,text("CATATAN",11,muted,true),-1,-2);EditText note=new EditText(this);note.setSingleLine(true);note.setHint(ui("Catatan tambahan (jika ada)"));styleInput(note);add(form,note,-1,50);
-    if(!incoming){gap(form,10);TextView info=text("Nota: hanya kategori bertanda Peribadi masuk PENGELUARAN PERIBADI. Lain-lain kekal kos operasi bisnes.",11,gold,true);info.setPadding(dp(10),dp(8),dp(10),dp(8));info.setBackground(shape(0xff293a4d,9));add(form,info,-1,-2);}
+    if(!incoming){gap(form,10);TextView info=text("Nota: hanya kategori bertanda Peribadi masuk PENGELUARAN PERIBADI. Lain-lain kekal kos operasi bisnes.",11,gold,true);info.setPadding(dp(10),dp(8),dp(10),dp(8));info.setBackground(raisedColor(0xff293a4d,9,surfaceAlt));add(form,info,-1,-2);}
     AlertDialog dialog=darkBuilder().setTitle(incoming?"Catat duit masuk":"Catat duit keluar").setView(form).setPositiveButton("SIMPAN",null).setNegativeButton("BATAL",null).create();
     dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button save=dialog.getButton(AlertDialog.BUTTON_POSITIVE);save.setOnClickListener(x->{try{java.math.BigDecimal rm=new java.math.BigDecimal(amount.getText().toString().trim());int cents=rm.movePointRight(2).intValueExact();if(cents<=0)throw new Exception();JSONObject entry=new JSONObject();entry.put("time",timestamp());entry.put("businessDay",businessDay());entry.put("month",businessDay().substring(0,7));entry.put("amount",incoming?cents:-cents);String chosen=categories[category.getSelectedItemPosition()];entry.put("category",chosen);entry.put("personal",!incoming&&chosen.contains("Peribadi"));entry.put("note",note.getText().toString().trim());appendEntry("cash_entries",entry);dialog.dismiss();draw();message("Catatan disimpan");}catch(Exception e){message("Masukkan jumlah RM yang sah");}});});dialog.show();}
   void cashHistory(){String month=selectedMonth,day=selectedCashDay;JSONArray list=entries("cash_entries");int incoming=0,outgoing=0;ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout panel=col();panel.setPadding(dp(14),dp(10),dp(14),dp(14));panel.setBackgroundColor(cream);scroll.addView(panel);String period=cashDailyMode?day:monthLabel(month);add(panel,text((cashDailyMode?"HARIAN · ":"BULANAN · ")+period,12,muted,true),-1,-2);gap(panel,8);ArrayList<JSONObject> shown=new ArrayList<>();
     for(int i=list.length()-1;i>=0;i--){JSONObject e=list.optJSONObject(i);if(e==null||legacySupplierRestock(e))continue;boolean match=cashDailyMode?day.equals(entryDay(e)):month.equals(e.optString("month"));if(!match)continue;int value=e.optInt("amount");if(value>0)incoming+=value;else outgoing-=value;shown.add(e);}
     LinearLayout totals=row();metric(totals,"MASUK",money(incoming),blue,null);metric(totals,"KELUAR",money(outgoing),ink,null);add(panel,totals,-1,-2);gap(panel,10);add(panel,text("BAKI DUIT OVERALL  "+money(totalMoneyBalance()),14,gold,true),-1,-2);gap(panel,12);if(shown.isEmpty())add(panel,text("Belum ada catatan untuk tempoh ini.",13,muted,false),-1,-2);
-    for(JSONObject e:shown){int value=e.optInt("amount");LinearLayout card=col();card.setPadding(dp(12),dp(10),dp(12),dp(10));card.setBackground(shape(surface,11));LinearLayout r=row();r.addView(text(e.optString("time"),11,muted,true),new LinearLayout.LayoutParams(0,-2,1));add(r,text((value>0?"+ ":"− ")+money(Math.abs(value)),14,value>0?blue:0xffd45a55,true),-2,-2);add(card,r,-1,-2);gap(card,4);add(card,text(e.optString("category","Catatan"),13,ink,true),-1,-2);String note=e.optString("note");if(!note.isEmpty()&&!note.equals(e.optString("category")))add(card,text(note,12,muted,false),-1,-2);add(panel,card,-1,-2);gap(panel,7);}AlertDialog reportDialog=darkBuilder().setTitle("Duit masuk / keluar").setView(scroll).setPositiveButton("Tutup",null).create();applyDarkReportDialog(reportDialog);}
+    for(JSONObject e:shown){int value=e.optInt("amount");LinearLayout card=col();card.setPadding(dp(12),dp(10),dp(12),dp(10));card.setBackground(premiumPanel(11,false));LinearLayout r=row();r.addView(text(e.optString("time"),11,muted,true),new LinearLayout.LayoutParams(0,-2,1));add(r,text((value>0?"+ ":"− ")+money(Math.abs(value)),14,value>0?blue:0xffd45a55,true),-2,-2);add(card,r,-1,-2);gap(card,4);add(card,text(e.optString("category","Catatan"),13,ink,true),-1,-2);String note=e.optString("note");if(!note.isEmpty()&&!note.equals(e.optString("category")))add(card,text(note,12,muted,false),-1,-2);add(panel,card,-1,-2);gap(panel,7);}AlertDialog reportDialog=darkBuilder().setTitle("Duit masuk / keluar").setView(scroll).setPositiveButton("Tutup",null).create();applyDarkReportDialog(reportDialog);}
   void settings(){darkBuilder().setTitle("Tetapan data").setItems(new String[]{"No. telefon resit","Reset stok sahaja","Reset semua data (jualan, stok, duit & tetapan)"},(d,i)->{if(i==0)editPhone();else resetData(i==2);}).show();}
   void resetData(boolean all){String label=all?"SEMUA data jualan, stok, duit dan tetapan":"stok dan baki stok";
     darkBuilder().setTitle("Padam "+label+"?").setMessage(all?"Rekod tidak boleh dipulihkan selepas dipadam. Eksport rekod sebelum teruskan.":"Rekod jualan, duit, nombor telefon dan printer masih disimpan. Stok akan kembali 0.")
@@ -2775,7 +2796,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
   }
   void orderCardAction(LinearLayout bar,String label,int background,Runnable action){
     TextView button=chip(label,background,Color.WHITE);
-    button.setGravity(Gravity.CENTER);button.setMinHeight(dp(48));
+    button.setGravity(Gravity.CENTER);button.setMinHeight(dp(56));raiseSurface(button,3);
     LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
     if(bar.getChildCount()>0)params.leftMargin=dp(6);
     bar.addView(button,params);button.setOnClickListener(v->action.run());
@@ -2784,7 +2805,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     android.widget.ImageButton icon=new android.widget.ImageButton(this);
     icon.setImageResource(R.drawable.ic_order_print);
     icon.setColorFilter(WarisanTheme.readableText(gold,themeColor(0xff203f61),ink));
-    icon.setBackground(shape(0xff203f61,10));
+    icon.setBackground(raisedColor(surfaceAlt,14,gold));raiseSurface(icon,4);
     icon.setContentDescription("Cetak slip pesanan");
     icon.setOnClickListener(v->print(slip));return icon;
   }
@@ -2888,7 +2909,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     }
   }
   void showOrderConfirmed(int order,String slip){
-    LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(8));box.setBackground(shape(surface,18));
+    LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(8));box.setBackgroundColor(Color.TRANSPARENT);
     LinearLayout heading=row(); heading.setGravity(Gravity.CENTER_VERTICAL);
     heading.addView(text("ORDER #"+String.format(Locale.US,"%04d",order)+" DISAHKAN",20,ink,true),
       new LinearLayout.LayoutParams(0,-2,1));
@@ -2898,7 +2919,7 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ink);});
     dialog.show();
   }
-  void cancelPendingOrder(int index){JSONArray list=entries("pending_orders");JSONObject o=list.optJSONObject(index);if(o==null||o.optBoolean("paid",false)||o.optBoolean("cancelled",false)){message("Order ini sudah dibayar, dibatalkan atau tidak dijumpai.");return;}int order=o.optInt("order");LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(8));box.setBackground(shape(surface,18));add(box,text("BATAL ORDER #"+String.format(Locale.US,"%04d",order),20,0xffff6b6b,true),-1,-2);gap(box,8);add(box,text(orderItemsText(o.optJSONArray("qty")),13,ink,true),-1,-2);gap(box,6);add(box,text("Order belum dibayar. Jika dibatalkan, stok yang ditempah akan dipulangkan semula.",13,muted,false),-1,-2);AlertDialog dialog=darkBuilder().setView(box).setPositiveButton("BATAL ORDER",null).setNegativeButton("KEMBALI",null).create();dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button yes=dialog.getButton(AlertDialog.BUTTON_POSITIVE);yes.setTextColor(0xffff6b6b);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ink);yes.setOnClickListener(x->{
+  void cancelPendingOrder(int index){JSONArray list=entries("pending_orders");JSONObject o=list.optJSONObject(index);if(o==null||o.optBoolean("paid",false)||o.optBoolean("cancelled",false)){message("Order ini sudah dibayar, dibatalkan atau tidak dijumpai.");return;}int order=o.optInt("order");LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(8));box.setBackgroundColor(Color.TRANSPARENT);add(box,text("BATAL ORDER #"+String.format(Locale.US,"%04d",order),20,0xffff6b6b,true),-1,-2);gap(box,8);add(box,text(orderItemsText(o.optJSONArray("qty")),13,ink,true),-1,-2);gap(box,6);add(box,text("Order belum dibayar. Jika dibatalkan, stok yang ditempah akan dipulangkan semula.",13,muted,false),-1,-2);AlertDialog dialog=darkBuilder().setView(box).setPositiveButton("BATAL ORDER",null).setNegativeButton("KEMBALI",null).create();dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button yes=dialog.getButton(AlertDialog.BUTTON_POSITIVE);yes.setBackground(raisedColor(0xff8d2634,14,0xffff9b9b));yes.setTextColor(Color.WHITE);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(ink);yes.setOnClickListener(x->{
       JSONObject current=entries("pending_orders").optJSONObject(index);
       String liveId=current==null?"":current.optString("liveId","");
       if(!liveId.isEmpty()){
@@ -2919,29 +2940,27 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
     }catch(Exception e){message("Order cloud sudah dibatalkan tetapi rekod telefon perlu dibaiki.");}
   }
   void showDarkChoice(String titleText,String subtitle,String[] labels,int[] colors,java.util.function.IntConsumer onPick){
-    LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(14));box.setBackground(shape(surface,18));
+    LinearLayout box=col();box.setPadding(dp(20),dp(18),dp(20),dp(14));box.setBackgroundColor(Color.TRANSPARENT);
     add(box,text(titleText,21,ink,true),-1,-2);if(subtitle!=null&&!subtitle.isEmpty()){gap(box,5);add(box,text(subtitle,12,muted,false),-1,-2);}gap(box,14);
     AlertDialog dialog=darkBuilder().setView(box).setNegativeButton("BATAL",null).create();
-    for(int i=0;i<labels.length;i++){final int which=i;int background=colors!=null&&i<colors.length?colors[i]:0xff203f61;TextView choice=text(labels[i],15,Color.WHITE,true);choice.setTextColor(WarisanTheme.readableText(Color.WHITE,themeColor(background),ink));choice.setGravity(Gravity.CENTER);choice.setPadding(dp(8),0,dp(8),0);choice.setBackground(background==blue?primaryCanvas(12):shape(background,12));add(box,choice,-1,50);if(i<labels.length-1)gap(box,8);choice.setOnClickListener(v->{dialog.dismiss();onPick.accept(which);});}
+    for(int i=0;i<labels.length;i++){final int which=i;int background=colors!=null&&i<colors.length?colors[i]:0xff203f61;TextView choice=text(labels[i],15,Color.WHITE,true);choice.setTextColor(WarisanTheme.readableText(Color.WHITE,themeColor(background),ink));choice.setGravity(Gravity.CENTER);choice.setPadding(dp(8),0,dp(8),0);choice.setBackground(background==blue?primaryCanvas(14):raisedColor(background,14,surfaceAlt));raiseSurface(choice,4);add(box,choice,-1,58);if(i<labels.length-1)gap(box,8);choice.setOnClickListener(v->{dialog.dismiss();onPick.accept(which);});}
     dialog.setOnShowListener(v->{styleDarkDialogNow(dialog);Button b=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);if(b!=null){b.setTextColor(gold);b.setTypeface(null,Typeface.BOLD);}});dialog.show();
   }
   private Button themedCheckoutButton(String label,boolean primary){
     Button b=new Button(this);
-    b.setText(label);b.setAllCaps(false);b.setTextSize(14);
+    b.setText(label);b.setAllCaps(false);b.setTextSize(15);
     b.setTypeface(null,Typeface.BOLD);b.setSingleLine(false);
-    b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(48));
-    b.setPadding(dp(8),dp(8),dp(8),dp(8));b.setGravity(Gravity.CENTER);
+    b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(58));
+    b.setPadding(dp(10),dp(10),dp(10),dp(16));b.setGravity(Gravity.CENTER);
     int background=primary?blue:surfaceAlt,foreground=primary?onPrimary:ink;
-    GradientDrawable normal=shape(background,10),disabled=shape(surface,10);
-    normal.setStroke(dp(1),primary?background:gold);
-    disabled.setStroke(dp(1),surfaceAlt);
+    android.graphics.drawable.Drawable normal=raisedColor(background,15,gold),disabled=raisedColor(surface,15,surfaceAlt);
     int[] disabledState={-android.R.attr.state_enabled};
     android.graphics.drawable.StateListDrawable fill=new android.graphics.drawable.StateListDrawable();
-    fill.addState(disabledState,disabled);fill.addState(new int[0],primary?primaryCanvas(10):normal);
+    fill.addState(disabledState,disabled);fill.addState(new int[0],primary?primaryCanvas(15):normal);
     b.setTextColor(new android.content.res.ColorStateList(new int[][]{disabledState,new int[0]},new int[]{
       WarisanTheme.readableText(muted,surface,ink),WarisanTheme.readableText(foreground,background,ink)}));
     b.setBackgroundTintList(null);b.setStateListAnimator(null);b.setBackground(fill);
-    surfacePressFeedback(b,10);return b;
+    raiseSurface(b,4);surfacePressFeedback(b,15);return b;
   }
   void payPendingOrder(int index,boolean readyNow){
     JSONObject order=entries("pending_orders").optJSONObject(index);
@@ -3204,9 +3223,9 @@ JSONArray list=entries("stock_distribution");JSONObject e=list.optJSONObject(ind
       message("Pekerja hanya boleh lihat transaksi hari ini.");return;
     }
     JSONArray sales=entries("stock_sales");ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout panel=col();panel.setPadding(dp(14),dp(14),dp(14),dp(14));panel.setBackgroundColor(cream);scroll.addView(panel);
-    LinearLayout hero=col();hero.setPadding(dp(14),dp(12),dp(14),dp(12));hero.setBackground(shape(0xff102f4d,14));add(hero,text("HISTORY CUSTOMER",20,ink,true),-1,-2);add(hero,text(day,12,gold,true),-1,-2);add(hero,text("Tekan transaksi untuk lihat pembelian atau buat refund.",11,muted,false),-1,-2);add(panel,hero,-1,-2);gap(panel,10);
+    LinearLayout hero=col();hero.setPadding(dp(14),dp(12),dp(14),dp(12));hero.setBackground(raisedColor(0xff102f4d,14,surfaceAlt));add(hero,text("HISTORY CUSTOMER",20,ink,true),-1,-2);add(hero,text(day,12,gold,true),-1,-2);add(hero,text("Tekan transaksi untuk lihat pembelian atau buat refund.",11,muted,false),-1,-2);add(panel,hero,-1,-2);gap(panel,10);
     int found=0;for(int i=sales.length()-1;i>=0;i--){JSONObject sale=sales.optJSONObject(i);if(sale==null||!day.equals(entryDay(sale)))continue;found++;final int saleIndex=i;int total=saleTotal(sale);boolean refunded=sale.optBoolean("refunded",false);
-      LinearLayout card=col();card.setPadding(dp(13),dp(11),dp(13),dp(11));card.setBackground(shape(surface,13));LinearLayout top=row();String time=sale.optString("time");String clock=time.length()>=16?time.substring(11):time;top.addView(text("CUSTOMER #"+sale.optInt("order",found)+"  ·  "+clock,12,muted,true),new LinearLayout.LayoutParams(0,-2,1));add(top,text(money(total),15,refunded?0xffff6b6b:blue,true),-2,-2);add(card,top,-1,-2);gap(card,5);add(card,text(saleItemsText(sale),12,ink,false),-1,-2);gap(card,6);TextView status=chip(refunded?"REFUNDED":"LIHAT / REFUND",refunded?0xff4b2930:0xff203f61,refunded?0xffff6b6b:gold);status.setGravity(Gravity.CENTER);add(card,status,-1,35);if(!refunded)card.setOnClickListener(v->saleDetailRefund(saleIndex));add(panel,card,-1,-2);gap(panel,8);}
+      LinearLayout card=col();card.setPadding(dp(13),dp(11),dp(13),dp(11));card.setBackground(premiumPanel(13,false));LinearLayout top=row();String time=sale.optString("time");String clock=time.length()>=16?time.substring(11):time;top.addView(text("CUSTOMER #"+sale.optInt("order",found)+"  ·  "+clock,12,muted,true),new LinearLayout.LayoutParams(0,-2,1));add(top,text(money(total),15,refunded?0xffff6b6b:blue,true),-2,-2);add(card,top,-1,-2);gap(card,5);add(card,text(saleItemsText(sale),12,ink,false),-1,-2);gap(card,6);TextView status=chip(refunded?"REFUNDED":"LIHAT / REFUND",refunded?0xff4b2930:0xff203f61,refunded?0xffff6b6b:gold);status.setGravity(Gravity.CENTER);add(card,status,-1,35);if(!refunded)card.setOnClickListener(v->saleDetailRefund(saleIndex));add(panel,card,-1,-2);gap(panel,8);}
     if(found==0)add(panel,text("Tiada pembelian customer pada tarikh ini.",13,muted,false),-1,-2);
     AlertDialog dialog=darkBuilder().setView(scroll).setPositiveButton("TUTUP",null).setNeutralButton("TUKAR TARIKH",(d,w)->saleHistoryChooseDate()).create();applyDarkReportDialog(dialog);
   }
@@ -3535,11 +3554,11 @@ if(costUnit(id)<=0){message("Tetapkan harga mentah dahulu untuk kira kerugian");
       if(!posPrefs().edit().putString("stock_damage",list.toString()).commit())throw new IOException();qty[id]=Math.min(qty[id],stock(id));dialog.dismiss();draw();message("Stok rosak direkod · kerugian "+money(e.optInt("cost")));
      }catch(Exception e){message("Gagal simpan. Semak bilangan dan simpanan telefon.");}});});dialog.show();}
   void damageHistory(){JSONArray list=entries("stock_damage");ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout panel=col();panel.setPadding(dp(14),dp(10),dp(14),dp(14));panel.setBackgroundColor(cream);scroll.addView(panel);boolean dayMode=activePage==1||activePage==13||cashDailyMode;String day=(activePage==1||activePage==13)?selectedStockDay:selectedCashDay;String month=selectedMonth;int totalLoss=0,countLoss=0;
-    for(int i=list.length()-1;i>=0;i--){JSONObject e=list.optJSONObject(i);if(e==null||e.optBoolean("stockReset",false))continue;String d=entryDay(e);if(dayMode?!day.equals(d):!d.startsWith(month+"-"))continue;countLoss++;totalLoss+=e.optInt("cost");LinearLayout card=col();card.setPadding(dp(12),dp(10),dp(12),dp(10));card.setBackground(shape(surface,11));LinearLayout r=row();r.addView(text(e.optString("name","Stok"),14,ink,true),new LinearLayout.LayoutParams(0,-2,1));add(r,text(money(e.optInt("cost")),14,0xffd45a55,true),-2,-2);add(card,r,-1,-2);add(card,text(e.optString("time")+"  ·  "+e.optInt("qty")+" unit",11,muted,true),-1,-2);String note=e.optString("note");if(!note.isEmpty())add(card,text(note,12,muted,false),-1,-2);add(panel,card,-1,-2);gap(panel,7);}
-    LinearLayout summary=col();summary.setPadding(dp(12),dp(10),dp(12),dp(10));summary.setBackground(shape(0xff2b3f55,11));add(summary,text("JUMLAH KERUGIAN",11,muted,true),-1,-2);add(summary,text(money(totalLoss),21,totalLoss>0?0xffd45a55:blue,true),-1,-2);panel.addView(summary,0);if(countLoss==0){TextView empty=text("Tiada stok rosak untuk tempoh ini.",13,muted,false);empty.setPadding(0,dp(12),0,0);add(panel,empty,-1,-2);}AlertDialog reportDialog=darkBuilder().setTitle("Stok rosak · "+(dayMode?day:monthLabel(month))).setView(scroll).setPositiveButton("Tutup",null).create();applyDarkReportDialog(reportDialog);}
+    for(int i=list.length()-1;i>=0;i--){JSONObject e=list.optJSONObject(i);if(e==null||e.optBoolean("stockReset",false))continue;String d=entryDay(e);if(dayMode?!day.equals(d):!d.startsWith(month+"-"))continue;countLoss++;totalLoss+=e.optInt("cost");LinearLayout card=col();card.setPadding(dp(12),dp(10),dp(12),dp(10));card.setBackground(premiumPanel(11,false));LinearLayout r=row();r.addView(text(e.optString("name","Stok"),14,ink,true),new LinearLayout.LayoutParams(0,-2,1));add(r,text(money(e.optInt("cost")),14,0xffd45a55,true),-2,-2);add(card,r,-1,-2);add(card,text(e.optString("time")+"  ·  "+e.optInt("qty")+" unit",11,muted,true),-1,-2);String note=e.optString("note");if(!note.isEmpty())add(card,text(note,12,muted,false),-1,-2);add(panel,card,-1,-2);gap(panel,7);}
+    LinearLayout summary=col();summary.setPadding(dp(12),dp(10),dp(12),dp(10));summary.setBackground(raisedColor(0xff2b3f55,11,surfaceAlt));add(summary,text("JUMLAH KERUGIAN",11,muted,true),-1,-2);add(summary,text(money(totalLoss),21,totalLoss>0?0xffd45a55:blue,true),-1,-2);panel.addView(summary,0);if(countLoss==0){TextView empty=text("Tiada stok rosak untuk tempoh ini.",13,muted,false);empty.setPadding(0,dp(12),0,0);add(panel,empty,-1,-2);}AlertDialog reportDialog=darkBuilder().setTitle("Stok rosak · "+(dayMode?day:monthLabel(month))).setView(scroll).setPositiveButton("Tutup",null).create();applyDarkReportDialog(reportDialog);}
   int[][] cashSeries(String month){int days=daysInMonth(month);int[][] values=new int[3][days];for(int d=0;d<days;d++)values[0][d]=posPrefs().getInt("sales_"+month+String.format(Locale.US,"-%02d",d+1),0);
     for(String key:new String[]{"cash_entries","stock_damage"}){JSONArray list=entries(key);for(int i=0;i<list.length();i++){JSONObject e=list.optJSONObject(i);if(e==null||(key.equals("cash_entries")&&legacySupplierRestock(e)))continue;String day=entryDay(e);if(!day.startsWith(month+"-"))continue;try{int d=Integer.parseInt(day.substring(8,10))-1;if(d<0||d>=days)continue;if(key.equals("stock_damage"))values[2][d]+=e.optInt("cost");else{int n=e.optInt("amount");values[n>=0?0:1][d]+=Math.abs(n);}}catch(Exception ignored){}}}return values;}
-  void cashDaily(String month){int[][] v=cashSeries(month);ScrollView scroll=new ScrollView(this);LinearLayout panel=col();panel.setPadding(dp(16),dp(12),dp(16),dp(14));panel.setBackgroundColor(cream);scroll.addView(panel);String[] labels=new String[v[0].length];for(int d=0;d<labels.length;d++)labels[d]=(d==0||(d+1)%5==0)?""+(d+1):"";add(panel,text("PECAHAN HARIAN · "+monthLabel(month),13,gold,true),-1,-2);add(panel,text("Graf harian: Masuk / Jualan",11,muted,false),-1,-2);add(panel,new SalesChart(v[0],labels),-1,150);gap(panel,8);add(panel,text("Graf harian: Duit Keluar",11,muted,false),-1,-2);add(panel,new SalesChart(v[1],labels),-1,150);gap(panel,8);add(panel,text("Graf harian: Stok Rosak",11,muted,false),-1,-2);add(panel,new SalesChart(v[2],labels),-1,150);gap(panel,10);for(int d=0;d<v[0].length;d++)if(v[0][d]!=0||v[1][d]!=0||v[2][d]!=0){LinearLayout c=col();c.setPadding(dp(11),dp(8),dp(11),dp(8));c.setBackground(shape(surface,10));add(c,text((d+1)+" "+monthLabel(month),11,muted,true),-1,-2);add(c,text("Masuk "+money(v[0][d])+"   •   Keluar "+money(v[1][d])+"   •   Rosak "+money(v[2][d]),11,ink,false),-1,-2);add(panel,c,-1,-2);gap(panel,5);}AlertDialog reportDialog=darkBuilder().setTitle("Pecahan harian").setView(scroll).setPositiveButton("Tutup",null).create();applyDarkReportDialog(reportDialog);}
+  void cashDaily(String month){int[][] v=cashSeries(month);ScrollView scroll=new ScrollView(this);LinearLayout panel=col();panel.setPadding(dp(16),dp(12),dp(16),dp(14));panel.setBackgroundColor(cream);scroll.addView(panel);String[] labels=new String[v[0].length];for(int d=0;d<labels.length;d++)labels[d]=(d==0||(d+1)%5==0)?""+(d+1):"";add(panel,text("PECAHAN HARIAN · "+monthLabel(month),13,gold,true),-1,-2);add(panel,text("Graf harian: Masuk / Jualan",11,muted,false),-1,-2);add(panel,new SalesChart(v[0],labels),-1,150);gap(panel,8);add(panel,text("Graf harian: Duit Keluar",11,muted,false),-1,-2);add(panel,new SalesChart(v[1],labels),-1,150);gap(panel,8);add(panel,text("Graf harian: Stok Rosak",11,muted,false),-1,-2);add(panel,new SalesChart(v[2],labels),-1,150);gap(panel,10);for(int d=0;d<v[0].length;d++)if(v[0][d]!=0||v[1][d]!=0||v[2][d]!=0){LinearLayout c=col();c.setPadding(dp(11),dp(8),dp(11),dp(8));c.setBackground(premiumPanel(10,false));add(c,text((d+1)+" "+monthLabel(month),11,muted,true),-1,-2);add(c,text("Masuk "+money(v[0][d])+"   •   Keluar "+money(v[1][d])+"   •   Rosak "+money(v[2][d]),11,ink,false),-1,-2);add(panel,c,-1,-2);gap(panel,5);}AlertDialog reportDialog=darkBuilder().setTitle("Pecahan harian").setView(scroll).setPositiveButton("Tutup",null).create();applyDarkReportDialog(reportDialog);}
 
   class SalesPieChart extends View{
     Paint p=new Paint(1);int[] sold;
