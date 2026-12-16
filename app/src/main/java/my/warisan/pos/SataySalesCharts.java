@@ -1,6 +1,9 @@
 package my.warisan.pos;
 
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.View;
@@ -39,14 +42,20 @@ final class SataySalesCharts extends View {
     float x=getWidth()/2f,y=getHeight()/2f;
     float r=Math.min(x,y)-dp(12);
     if(r<=0)return;
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(11));p.setColor(host.surfaceAlt);
-    RectF bounds=new RectF(x-r,y-r,x+r,y+r);c.drawOval(bounds,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(16));p.setColor(0x77000000);
+    RectF bounds=new RectF(x-r,y-r,x+r,y+r);
+    RectF shadow=new RectF(bounds);shadow.offset(0,dp(3));c.drawOval(shadow,p);
+    p.setStrokeWidth(dp(14));p.setColor(host.surfaceAlt);c.drawOval(bounds,p);
     double sum=0;for(long amount:ring)sum+=amount;
     float angle=-90;
     if(sum>0)for(int i=0;i<ring.length;i++){
       if(ring[i]<=0)continue;
       float a=(float)(ring[i]*360.0/sum);p.setColor(colors[i]);
-      c.drawArc(bounds,angle,a,false,p);angle+=a;
+      p.setStrokeWidth(dp(14));c.drawArc(bounds,angle,a,false,p);
+      // A narrow highlight on the outside of the ring suggests a rounded rim.
+      RectF rim=new RectF(bounds);rim.inset(-dp(5),-dp(5));
+      p.setStrokeWidth(dp(1.5f));p.setColor(0x99ffffff);
+      c.drawArc(rim,angle,a,false,p);angle+=a;
     }
     // If a large amount cannot fit inside the ring, keep it on the
     // headline above the ring rather than drawing it over the rim.
@@ -74,7 +83,12 @@ final class SataySalesCharts extends View {
       long[] parts=v==null?new long[4]:v.parts();
       for(int j=0;j<parts.length;j++)if(parts[j]>0){
         float h=(float)((bottom-top)*parts[j]/ceiling);p.setColor(colors[j]);p.setStyle(Paint.Style.FILL);
-        c.drawRect(x-w/2,y-h,x+w/2,y,p);y-=h;
+        int color=colors[j];
+        int bright=Color.rgb((Color.red(color)*4+255)/5,(Color.green(color)*4+255)/5,(Color.blue(color)*4+255)/5);
+        int dark=Color.rgb(Color.red(color)*3/4,Color.green(color)*3/4,Color.blue(color)*3/4);
+        p.setShader(new LinearGradient(x-w/2,0,x+w/2,0,
+          new int[]{bright,color,dark},new float[]{0f,.30f,1f},Shader.TileMode.CLAMP));
+        c.drawRect(x-w/2,y-h,x+w/2,y,p);p.setShader(null);y-=h;
       }
       if(dates.size()<=7||i==0||i==dates.size()-1||i%5==0)
         text(c,d.substring(8),x,bottom+dp(15),10,host.muted,Paint.Align.CENTER);
