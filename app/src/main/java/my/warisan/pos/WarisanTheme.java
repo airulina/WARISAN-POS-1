@@ -12,14 +12,14 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * Six display-only themes. A single device preference is used regardless of
+ * Seven display-only themes. A single device preference is used regardless of
  * Owner/Staff/branch; this never touches POS stock, sales, Firestore, receipts,
  * payments, or any branch-scoped preferences.
  */
 final class WarisanTheme {
   private static final String PREFS = "warisan_theme";
   private static final String KEY = "selected_theme";
-  static final String DEFAULT = "orange";
+  static final String DEFAULT = "satay_premium";
 
   static final class Palette {
     final String id,name,description;
@@ -47,6 +47,9 @@ final class WarisanTheme {
   }
 
   private static final Palette[] THEMES = new Palette[]{
+    new Palette("satay_premium","Satay Premium","Merah marun + emas + arang",
+      "#100B0B","#251719","#44282B","#FFF8ED","#D8BDB5",
+      "#FFC857","#9C202C","#FFFFFF","#19110D","#2C1A1B","#F4D8CD",false),
     new Palette("orange","Warisan Dark","Hitam arang + oren moden",
       "#111111","#1C1C1E","#303033","#F5F5F7","#B7B7C0",
       "#FF8A4C","#FF8A4C","#19120E","#19120E","#1C1C1E","#B7B7C0",false),
@@ -78,6 +81,11 @@ final class WarisanTheme {
     if(!settings.getBoolean("dark_orange_v3466",false)&&!settings.contains(KEY)){
       settings.edit().putString("previous_theme",settings.getString(KEY,"classic"))
         .putString(KEY,DEFAULT).putBoolean("dark_orange_v3466",true).commit();
+    }
+    if(!settings.getBoolean("premium_v34624",false)){
+      // One-time visual-only upgrade requested by the owner; previous choice remains selectable.
+      settings.edit().putString("theme_before_premium",settings.getString(KEY,DEFAULT))
+        .putString(KEY,DEFAULT).putBoolean("premium_v34624",true).commit();
     }
     return byId(settings.getString(KEY,DEFAULT));
   }
@@ -131,6 +139,7 @@ final class WarisanTheme {
     host.navOff=p.navUnselected;
     host.navOffText=p.navUnselectedText;
     host.themeLight=p.light;
+    host.premiumTheme="satay_premium".equals(p.id);
   }
   private static TextView previewText(MainActivity host,String label,int size,int foreground,
       Palette palette,boolean bold){
