@@ -128,7 +128,7 @@ final class OwnerBranchOrders {
     for(RemoteOrder order:orders){
       LinearLayout card=host.col();
       card.setPadding(host.dp(13),host.dp(12),host.dp(13),host.dp(12));
-      card.setBackground(host.shape(host.surface,13));
+      card.setBackground(host.premiumPanel(13,false));
       LinearLayout top=host.row();
       top.addView(host.text("🏬  "+order.branch,14,host.ink,true),
         new LinearLayout.LayoutParams(0,-2,1));
