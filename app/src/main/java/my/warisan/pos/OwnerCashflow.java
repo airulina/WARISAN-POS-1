@@ -1123,7 +1123,7 @@ final class OwnerCashflow {
           "   ·   Tunai "+rm(figures.cash)+"   ·   QR "+rm(figures.qr)+platformLabel(figures),
           12,host.ink,false);
         itemRow.setPadding(host.dp(12),host.dp(11),host.dp(10),host.dp(11));
-        itemRow.setBackground(host.shape(host.surface,10));
+        itemRow.setBackground(host.premiumPanel(10,false));
         host.add(host.body,itemRow,-1,-2);host.gap(host.body,5);
         itemRow.setOnClickListener(v->showDay(dayDate,figures,chosen.name));
       }
