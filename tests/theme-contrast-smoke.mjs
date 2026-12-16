@@ -6,7 +6,7 @@ const mainSource = readFileSync('app/src/main/java/my/warisan/pos/MainActivity.j
 const themeMatches = [...themeSource.matchAll(
   /new Palette\("([^"]+)","[^"]+","[^"]+",([\s\S]*?),(?:true|false)\)/g
 )];
-assert.equal(themeMatches.length, 6, 'All six selectable themes must remain available');
+assert.equal(themeMatches.length, 7, 'All seven selectable themes must remain available');
 
 function luminance(hex) {
   const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -50,7 +50,7 @@ assert.match(mainSource, /SYSTEM_UI_FLAG_LIGHT_STATUS_BAR/,
 assert.match(themeSource, /readableText\(foreground,palette\.background,palette\.text\)/);
 assert.match(themeSource, /host\.add\(tile,preview,-2,-2\)/);
 assert.match(themeSource, /!settings\.contains\(KEY\)/);
-console.log('PASS: all six palettes and cross-theme readability safeguards');
+console.log('PASS: all seven palettes and cross-theme readability safeguards');
 assert.match(mainSource,/selected\?blue:navOff,foreground=selected\?onPrimary:navOffText/);
 assert.match(mainSource,/tab\.setMinHeight\(dp\(48\)\)/);
 assert.match(mainSource,/neutral\.setTextColor\(WarisanTheme\.readableText\(blue,surface,ink\)\)/);
