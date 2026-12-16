@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const root='app/src/main/java/my/warisan/pos/';
+const read=p=>readFileSync(p,'utf8');
+const main=read(root+'MainActivity.java'), theme=read(root+'WarisanTheme.java');
+const canvas=read(root+'SatayCanvas.java'), gradle=read('app/build.gradle');
+const range=(source,start,end)=>{
+  const a=source.indexOf(start), b=source.indexOf(end,a+start.length);
+  assert.ok(a>=0&&b>a,'missing section: '+start);
+  return source.slice(a,b);
+};
+assert.match(gradle,/applicationId 'my\.warisan\.pos'/);
+assert.match(gradle,/versionCode 75\b/);
+assert.match(gradle,/versionName '3\.46\.24'/);
+assert.match(theme,/DEFAULT = "satay_premium"/);
+for(const id of ['satay_premium','orange','classic','black','carbon','jade','light']){
+  assert.ok(theme.includes('new Palette("'+id+'"'),'missing theme '+id);
+}
+assert.match(theme,/theme_before_premium/);
+assert.match(theme,/premium_v34624/);
+assert.match(canvas,/extends Drawable/);
+assert.match(canvas,/void draw\(Canvas c\)/);
+assert.match(canvas,/drawRoundRect/);
+assert.match(canvas,/new LinearGradient/);
+assert.doesNotMatch(canvas,/https?:|SharedPreferences|Firebase|WebView/);
+const grid=range(main,'private void premiumProduct(LinearLayout line,int id)','  LinearLayout body');
+assert.match(grid,/stockLimit\(id,1\)/);
+assert.match(grid,/editOrderQuantity\(id\)/);
+assert.match(grid,/Math\.max\(0,qty\[id\]-1\)/);
+assert.match(grid,/plus\.setEnabled\(available>qty\[id\]\)/);
+assert.match(grid,/new LinearLayout\.LayoutParams\(0,dp\(48\),1\)/);
+assert.doesNotMatch(grid,/\.edit\(\)|\.commit\(\)|completePayment|saveConfirmedOrder/);
+const image=range(main,'private void premiumProductImage(','private void premiumProduct(');
+assert.match(image,/menu_image_/);
+assert.match(image,/loadMenuPhoto\(photo,uri\)/);
+assert.match(image,/premiumPhotoCache/);
+assert.match(image,/new SatayCanvas/);
+const menu=range(main,'  void draw(){','  void startHeaderClock(');
+assert.match(menu,/screenWidthDp>=360/);
+assert.match(menu,/fontScale<=1\.15f/);
+assert.match(menu,/else for\(int id:visibleMenu\)/);
+assert.match(menu,/confirmOrder\(\)/);
+assert.match(menu,/!manuallyHidden&&hasStock/);
+assert.match(main,/brand\.setBackground\(premiumPanel/);
+assert.match(main,/tile\.setBackground\(premiumPanel/);
+assert.match(main,/premiumTheme&&primary\?new SatayCanvas/);
+assert.match(main,/void drawOrderCard\(/);
+console.log('PASS: Premium Canvas surfaces, seven themes, responsive native controls, original checkout and inventory boundaries.');
