@@ -28,24 +28,66 @@ final class SatayCanvas extends Drawable {
     this.radius=radius;this.stroke=stroke;this.top=top;this.bottom=bottom;
     this.rim=rim;this.product=product;
   }
+  private static int mix(int a,int b,float t){
+    return Color.rgb(Math.round(Color.red(a)*(1-t)+Color.red(b)*t),
+      Math.round(Color.green(a)*(1-t)+Color.green(b)*t),
+      Math.round(Color.blue(a)*(1-t)+Color.blue(b)*t));
+  }
+  private final RectF shadow=new RectF();
+  private final RectF inset=new RectF();
   @Override public void draw(Canvas c){
     Rect r=getBounds();if(r.width()<=0||r.height()<=0)return;
-    bounds.set(r.left+stroke/2,r.top+stroke/2,r.right-stroke/2,r.bottom-stroke/2);
-    paint.setStyle(Paint.Style.FILL);paint.setColorFilter(filter);paint.setAlpha(alpha);
+    float unit=Math.max(1f,stroke);
+    // Built-in contact shadow and substantial lower bevel: visible even on a black
+    // background or when a parent clips the platform elevation shadow.
+    float depth=product>=0?unit:Math.min(5f*unit,r.height()*.10f);
+    bounds.set(r.left+unit,r.top+unit,r.right-unit,r.bottom-depth-unit);
+    if(bounds.width()<=0||bounds.height()<=0)return;
+    float rad=Math.min(radius,Math.min(bounds.width(),bounds.height())/2f);
+    paint.setColorFilter(filter);paint.setStyle(Paint.Style.FILL);paint.setShader(null);
+    if(product<0){
+      shadow.set(bounds);shadow.offset(0,depth);
+      color(0xff080607);c.drawRoundRect(shadow,rad,rad,paint);
+      shadow.offset(0,-depth*.30f);
+      color(mix(bottom,Color.BLACK,.50f));c.drawRoundRect(shadow,rad,rad,paint);
+      shadow.offset(0,-depth*.35f);
+      color(mix(bottom,Color.BLACK,.26f));c.drawRoundRect(shadow,rad,rad,paint);
+    }
+    paint.setColor(Color.WHITE);paint.setAlpha(alpha);
     paint.setShader(new LinearGradient(bounds.left,bounds.top,bounds.left,bounds.bottom,
-        top,bottom,Shader.TileMode.CLAMP));
-    c.drawRoundRect(bounds,radius,radius,paint);paint.setShader(null);
+      new int[]{top,mix(top,bottom,.30f),bottom,bottom},
+      new float[]{0f,.28f,.83f,1f},Shader.TileMode.CLAMP));
+    c.drawRoundRect(bounds,rad,rad,paint);paint.setShader(null);
     if(product>=0){
-      c.save();
-      Path clip=new Path();clip.addRoundRect(bounds,radius,radius,Path.Direction.CW);
+      c.save();Path clip=new Path();clip.addRoundRect(bounds,rad,rad,Path.Direction.CW);
       c.clipPath(clip);
       float scale=Math.min(bounds.width()/160f,bounds.height()/82f);
       c.translate(bounds.centerX()-80*scale,bounds.centerY()-41*scale);c.scale(scale,scale);
       drawFood(c,product);c.restore();
     }
-    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);paint.setColor(rim);
-    paint.setAlpha(alpha);c.drawRoundRect(bounds,radius,radius,paint);
-    paint.setStyle(Paint.Style.FILL);
+    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(unit);
+    paint.setShader(new LinearGradient(bounds.left,bounds.top,bounds.left,bounds.bottom,
+      new int[]{mix(rim,Color.WHITE,.55f),rim,mix(rim,Color.BLACK,.35f)},
+      new float[]{0f,.38f,1f},Shader.TileMode.CLAMP));
+    paint.setAlpha(alpha);c.drawRoundRect(bounds,rad,rad,paint);paint.setShader(null);
+    if(product<0){
+      inset.set(bounds);inset.inset(unit*1.8f,unit*1.8f);
+      if(inset.width()>0&&inset.height()>0){
+        paint.setStrokeWidth(Math.max(1f,unit*.55f));
+        paint.setShader(new LinearGradient(inset.left,inset.top,inset.left,inset.bottom,
+          new int[]{0x66ffffff,0x10ffffff,0x00000000},new float[]{0f,.32f,1f},Shader.TileMode.CLAMP));
+        paint.setAlpha(alpha);c.drawRoundRect(inset,Math.max(0,rad-unit),Math.max(0,rad-unit),paint);
+        paint.setShader(null);
+      }
+    }
+    paint.setStyle(Paint.Style.FILL);paint.setAlpha(alpha);
+  }
+  @Override public void getOutline(android.graphics.Outline outline){
+    Rect r=getBounds();
+    if(r.width()>0&&r.height()>0){
+      outline.setRoundRect(r,Math.min(radius,Math.min(r.width(),r.height())/2f));
+      outline.setAlpha(.75f);
+    }
   }
   private void color(int value){paint.setColor(value);paint.setAlpha(alpha);}
   private void drawFood(Canvas c,int id){
