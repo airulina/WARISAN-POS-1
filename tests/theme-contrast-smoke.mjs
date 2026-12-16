@@ -53,7 +53,11 @@ assert.match(themeSource, /!settings\.contains\(KEY\)/);
 console.log('PASS: all seven palettes and cross-theme readability safeguards');
 assert.match(mainSource,/selected\?blue:navOff,foreground=selected\?onPrimary:navOffText/);
 assert.match(mainSource,/tab\.setMinHeight\(dp\(48\)\)/);
-assert.match(mainSource,/neutral\.setTextColor\(WarisanTheme\.readableText\(blue,surface,ink\)\)/);
+// The shared raised button helper now styles all three dialog actions.
+assert.match(mainSource,/styleDialogButton\(dialog.getButton\(AlertDialog.BUTTON_NEUTRAL\),false\)/);
+assert.match(mainSource,/WarisanTheme\.readableText\(emphasis\?gold:ink,surface,ink\)/);
+assert.match(mainSource,/WarisanTheme\.readableText\(muted,surface,ink\),color/);
+assert.match(mainSource,/bg\.addState\(disabled,raisedColor\(surface,14,surfaceAlt\)\)/);
 assert.match(mainSource,/themedCheckoutButton\(ui\("Tunai"\),true\)/);
 assert.match(mainSource,/themedCheckoutButton\(method,false\)/);
 assert.match(mainSource,/fill\.addState\(disabledState,disabled\)/);
