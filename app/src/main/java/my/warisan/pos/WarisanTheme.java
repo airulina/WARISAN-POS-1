@@ -188,7 +188,7 @@ final class WarisanTheme {
 
       LinearLayout preview=host.col();
       preview.setGravity(Gravity.CENTER);
-      preview.setBackground(host.shape(p.card,9));
+      preview.setBackground(host.raisedColor(p.card,9,p.cardAlt));
       preview.setPadding(host.dp(8),host.dp(7),host.dp(8),host.dp(7));
       TextView sample=host.text("Aa 123",12,readableText(p.accent,p.card,p.text),true);
       sample.setTextColor(readableText(p.accent,p.card,p.text));
