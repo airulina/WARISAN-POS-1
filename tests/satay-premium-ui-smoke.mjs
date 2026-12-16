@@ -10,14 +10,14 @@ const range=(source,start,end)=>{
   return source.slice(a,b);
 };
 assert.match(gradle,/applicationId 'my\.warisan\.pos'/);
-assert.match(gradle,/versionCode 75\b/);
-assert.match(gradle,/versionName '3\.46\.24'/);
-assert.match(theme,/DEFAULT = "satay_premium"/);
+assert.match(gradle,/versionCode 76\b/);
+assert.match(gradle,/versionName '3\.46\.25'/);
+assert.match(theme,/DEFAULT = "orange"/);
 for(const id of ['satay_premium','orange','classic','black','carbon','jade','light']){
   assert.ok(theme.includes('new Palette("'+id+'"'),'missing theme '+id);
 }
 assert.match(theme,/theme_before_premium/);
-assert.match(theme,/premium_v34624/);
+assert.match(theme,/palette_restored_v34625/);
 assert.match(canvas,/extends Drawable/);
 assert.match(canvas,/void draw\(Canvas c\)/);
 assert.match(canvas,/drawRoundRect/);
@@ -43,6 +43,17 @@ assert.match(menu,/confirmOrder\(\)/);
 assert.match(menu,/!manuallyHidden&&hasStock/);
 assert.match(main,/brand\.setBackground\(premiumPanel/);
 assert.match(main,/tile\.setBackground\(premiumPanel/);
-assert.match(main,/premiumTheme&&primary\?new SatayCanvas/);
+assert.match(main,/primary\?primaryCanvas\(10\):normal/);
+assert.doesNotMatch(menu,/premiumTheme&&getResources/);
+assert.match(menu,/else for\(int id:visibleMenu\)\{LinearLayout line=row\(\);premiumProduct\(line,id\)/);
+assert.match(grid,/name\.setGravity\(Gravity.CENTER\)/);
+assert.match(grid,/price\.setGravity\(Gravity.CENTER\)/);
+assert.match(grid,/stockLabel\.setGravity\(Gravity.CENTER\)/);
+assert.match(menu,/payButton\.setGravity\(Gravity.CENTER\)/);
+const nav=range(main,'  void addNavigation(','  void drawBrandHeader(');
+assert.doesNotMatch(nav,/if\(premiumTheme\)/);
+assert.match(nav,/selected\?primaryCanvas\(10\):tabShape/);
+assert.match(theme,/if\("satay_premium"\.equals\(selected\)\)/);
+assert.match(theme,/edit\.putString\(KEY,previous\)/);
 assert.match(main,/void drawOrderCard\(/);
 console.log('PASS: Premium Canvas surfaces, seven themes, responsive native controls, original checkout and inventory boundaries.');
