@@ -70,9 +70,12 @@ private static final int RC_SIGN_IN = 9001;
       emphasis?gold:surfaceAlt);
   }
   private android.graphics.drawable.Drawable primaryCanvas(int radius){
-    // Only darken a dark primary slightly; a light primary must preserve contrast.
-    int end=WarisanTheme.contrastRatio(onPrimary,Color.BLACK)>WarisanTheme.contrastRatio(onPrimary,Color.WHITE)
-      ?Color.rgb(Color.red(blue)*9/10,Color.green(blue)*9/10,Color.blue(blue)*9/10):blue;
+    // Shift the gradient toward the color that improves foreground contrast.
+    boolean darkText=WarisanTheme.contrastRatio(onPrimary,Color.WHITE)>
+      WarisanTheme.contrastRatio(onPrimary,Color.BLACK);
+    int end=darkText?Color.rgb(Color.red(blue)+(255-Color.red(blue))/10,
+      Color.green(blue)+(255-Color.green(blue))/10,Color.blue(blue)+(255-Color.blue(blue))/10)
+      :Color.rgb(Color.red(blue)*9/10,Color.green(blue)*9/10,Color.blue(blue)*9/10);
     return new SatayCanvas(dp(radius),dp(1),blue,end,gold);
   }
   private void premiumProductImage(LinearLayout card,int id){
